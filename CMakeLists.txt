@@ -6,7 +6,7 @@ if(APPLE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "" FORCE)
 endif()
 
-project(Glued VERSION 1.0.0)
+project(Glued VERSION 1.0.1)
 
 include(FetchContent)
 # JUCE : dossier JUCE/ local s'il existe, sinon archive officielle
@@ -26,7 +26,7 @@ juce_add_binary_data(GluedAssets SOURCES
   fonts/Poppins-Regular.ttf fonts/Poppins-Medium.ttf fonts/Poppins-Bold.ttf)
 
 juce_add_plugin(Glued
-  COMPANY_NAME "NINE HANDS | DSP"
+  COMPANY_NAME "Nine Hands DSP"
   PLUGIN_MANUFACTURER_CODE Wiga
   PLUGIN_CODE WgGl
   FORMATS VST3
