@@ -1,0 +1,243 @@
+#pragma once
+#include <cmath>
+#include <algorithm>
+#include <vector>
+#include <cstddef>
+//==============================================================================
+//  GLUED (NINE HANDS | DSP) : compresseur de bus a VCA, retroaction
+//  entree -> anti-continu -+-> VCA principal (reduction + MAKEUP) -> MIX -> PEAK CLIP -> sortie
+//                          +--------------------(signal sec)---------^
+//  (entree ou EXT) -> coupe-bas 6 dB/oct -> VCA de detection (seuil) -> redresseur / coude (ratio, RANGE)
+//        ^-- meme tension de commande <-- condensateurs (ATTACK / RELEASE, RANGE) <--+
+//  Le caractere vient de la commande (retroaction, coude, plafond de tension, ondulation du detecteur),
+//  pas d'une saturation ajoutee : le chemin audio est un gain pur tant que PEAK CLIP est coupe.
+//  Code et constantes propres a GLUED. Aucune mesure d'un materiel ni d'un autre plugin.
+//==============================================================================
+namespace glued
+{
+constexpr double kPi = 3.14159265358979323846;
+inline double dbToLin (double d) noexcept { return std::exp (d * 0.11512925464970229); }
+
+struct Params
+{
+    double thresholdDb = -20, rangeDb = 82, makeupDb = 0, attackMs = 10;
+    double releaseS = 0.4;                       // valeur gravee ; <= 0 : AUTO
+    double ratio = 4, mix = 1, hpHz = 0, link = 1;
+    bool in = true, clip = false, ext = false;
+};
+
+// Course du potard MIX : fine aux extremites, plus rapide au centre (position 0..1 -> dosage 0..1)
+inline double mixFromKnob (double p) noexcept { return 0.35 * p + 0.65 * p * p * (3.0 - 2.0 * p); }
+
+// PEAK CLIP : droit jusqu'a -2 dBFS, parabole raccordee en pente, plat a -0,5 dBFS
+inline double peakClip (double x) noexcept
+{
+    constexpr double t = 0.79432823472428150, top = 0.94406087628592340, h = top - t;
+    const double a = std::abs (x);
+    if (a <= t) return x;
+    const double d = a - t;
+    return std::copysign (d >= 2 * h ? top : t + d - d * d / (4 * h), x);
+}
+
+//------------------------------------------------------------------ cellule de commande (un canal)
+struct Cell
+{
+    double c1 = 0, c2 = 0;                       // charge rapide + charge lente (dB de reduction)
+    struct K { double k, knee, hA, d1, d2, share2; };
+
+    // plafond progressif de la tension de commande (RANGE) et sa derivee
+    static double ceiling (double v, double R, double& dv) noexcept
+    {
+        if (v <= 0) { dv = 1; return 0; }
+        const double q = v / R, q4 = q * q * q * q, s = 1.0 / std::sqrt (std::sqrt (1.0 + q4));
+        dv = s / (1.0 + q4); return v * s;
+    }
+    // Boucle de retroaction resolue sans retard : c = c0 + hA * (plafond (k * coude (x - c - T)) - c)
+    double step (double xDb, double T, double R, const K& n) noexcept
+    {
+        c1 *= n.d1; c2 *= n.d2;
+        const double c0 = c1 + c2;
+        double lo = c0, hi = std::max (c0, R), c = c0;      // encadrement : Newton ne peut pas diverger
+        for (int i = 0; i < 12; ++i)
+        {
+            const double u = (xDb - c - T) / n.knee;
+            double sp, sg;
+            if (u > 30) { sp = u; sg = 1; }
+            else if (u < -30) { sp = 0; sg = 0; }
+            else { const double e = std::exp (u); sp = std::log1p (e); sg = e / (1 + e); }
+            double dv; const double tgt = ceiling (n.k * n.knee * sp, R, dv);
+            if (i == 0 && tgt <= c0) return c0;             // diode bloquee : decharge seule
+            const double f = c - c0 - n.hA * (tgt - c);
+            if (f > 0) hi = c; else lo = c;
+            double nx = c - f / (1 + n.hA * (1 + dv * n.k * sg));
+            if (std::abs (nx - c) < 1.0e-9) break;           // deja a l'equilibre : surtout aucun saut
+            if (nx < lo || nx > hi) nx = 0.5 * (lo + hi);
+            c = nx;
+        }
+        const double dc = std::max (0.0, c - c0);
+        c1 += dc * (1 - n.share2); c2 += dc * n.share2;
+        return c1 + c2;
+    }
+};
+
+struct Smooth                                    // anti-zip des reglages continus
+{
+    double y = 0, t = 0;
+    void snap (double v) { y = t = v; }
+    double next (double a) noexcept { y += a * (t - y); return y; }
+};
+
+//------------------------------------------------------------------ moteur (a la frequence surechantillonnee)
+struct Engine
+{
+    double fs = 48000, sm = 0, dcA = 0, mA = 0, mPow = 0;
+    Cell cell[2]; Cell::K n {}; Params p;
+    double dx[2] {}, dy[2] {}, hx[2] {}, hy[2] {}, hpA = 1;
+    Smooth T, R, mk, mix, link, hp, in, clip, lnA;   // lnA : temps d'attaque (log), glisse au lieu de sauter
+    double grPeak = 0, outPeak = 0, clipAmount = 0;          // remis a zero par clearMeters()
+
+    void prepare (double rate)
+    {
+        fs = rate; sm = 1 - std::exp (-1 / (fs * 0.008)); mA = 1 - std::exp (-1 / (fs * 0.06));
+        dcA = std::exp (-2 * kPi * 2.0 / fs);
+        set (p); reset();
+    }
+    void reset()
+    {
+        cell[0] = cell[1] = {}; for (int i = 0; i < 2; ++i) dx[i] = dy[i] = hx[i] = hy[i] = 0;
+        for (auto* s : { &T, &R, &mk, &mix, &link, &hp, &in, &clip, &lnA }) s->snap (s->t);
+        n.hA = std::exp (lnA.y);
+        mPow = 0; clearMeters();
+    }
+    void clearMeters() { grPeak = outPeak = clipAmount = 0; }
+    double grRms() const { return std::sqrt (mPow); }        // aiguille « moyenne » ; grPeak : vraie crete
+
+    void set (const Params& q)
+    {
+        p = q;
+        T.t = p.thresholdDb; R.t = std::max (0.001, p.rangeDb); mk.t = p.makeupDb; mix.t = p.mix; link.t = p.link;
+        hp.t = p.hpHz; in.t = p.in; clip.t = p.clip;
+        n.k = p.ratio - 1;
+        n.knee = p.ratio < 3 ? 2.2 : (p.ratio < 7 ? 1.4 : 0.7);
+        // la retroaction accelere l'attaque : constante RC = 4 x la valeur gravee -> 63 % a l'heure en 4:1
+        lnA.t = std::log (1000.0 / (fs * p.attackMs * 4.0));
+        if (p.releaseS > 0)
+        {
+            const double r = std::abs (p.releaseS - 0.2) < 1e-6 ? 0.25 : p.releaseS;   // cran 0,2 : duree reelle entre 0,2 et 0,3 s
+            n.d1 = std::exp (-1 / (fs * r)); n.d2 = n.d1; n.share2 = 0;
+        }
+        else { n.d1 = std::exp (-1 / (fs * 0.09)); n.d2 = std::exp (-1 / (fs * 5.0)); n.share2 = 1 / 15.5; }
+    }
+
+    void process (double& l, double& r, double eL, double eR) noexcept
+    {
+        double x[2] { l, r }, s[2], det[2];
+        for (int i = 0; i < 2; ++i)                          // anti-continu 2 Hz, commun au sec et au traite
+        { const double y = x[i] - dx[i] + dcA * dy[i]; dx[i] = x[i]; dy[i] = y; x[i] = y; }
+        if (std::abs (lnA.t - lnA.y) > 1.0e-5) n.hA = std::exp (lnA.next (sm));
+        const double f = hp.next (sm);
+        const double g = std::tan (kPi * std::min (f, fs * 0.45) / fs), a = g / (1 + g);
+        const double src[2] { p.ext ? eL : x[0], p.ext ? eR : x[1] };
+        for (int i = 0; i < 2; ++i)                          // coupe-bas 1er ordre (TPT), exact a toute frequence
+        { const double v = (src[i] - hx[i]) * a, lp = v + hx[i]; hx[i] = lp + v; s[i] = f > 0.5 ? src[i] - lp : src[i]; det[i] = std::abs (s[i]); }
+        const double m = std::max (det[0], det[1]), lk = link.next (sm), th = T.next (sm), rg = R.next (sm);
+        const double on = in.next (sm), mx = mix.next (sm), mu = mk.next (sm), cl = clip.next (sm);
+        double big = 0;
+        for (int i = 0; i < 2; ++i)
+        {
+            const double xDb = 8.685889638065035 * std::log (det[i] + lk * (m - det[i]) + 1.0e-10);
+            const double c = cell[i].step (xDb, th, rg, n);
+            big = std::max (big, c);
+            const double wet = x[i] * dbToLin (on * (mu - c));   // COMP coupe : 0 dB de reduction et de MAKEUP
+            double y = x[i] + mx * (wet - x[i]);
+            outPeak = std::max (outPeak, std::abs (y));
+            if (cl > 1.0e-4) { const double q = peakClip (y); clipAmount = std::max (clipAmount, std::abs (y - q)); y += cl * (q - y); }
+            x[i] = y;
+        }
+        big *= on; grPeak = std::max (grPeak, big); mPow += mA * (big * big - mPow);
+        l = x[0]; r = x[1];
+    }
+};
+
+//------------------------------------------------------------------ demi-bande FIR a phase lineaire (x2)
+struct HalfBand
+{
+    std::vector<double> h;                       // coefficients impairs, un cote
+    int half = 0, pad = 0;                       // half = (N-1)/2 ; pad : retard ajoute pour une latence entiere
+    void design (int H, double beta, int multiple)
+    {
+        half = H; h.clear(); double sum = 0;
+        auto I0 = [] (double z) { double s = 1, t = 1; for (int k = 1; k < 60; ++k) { t *= (z / (2 * k)) * (z / (2 * k)); s += t; } return s; };
+        for (int k = 1; k <= H; k += 2)
+        { const double w = I0 (beta * std::sqrt (1 - (double) k * k / ((H + 1.0) * (H + 1.0)))) / I0 (beta); h.push_back (std::sin (kPi * k / 2) / (kPi * k) * w); sum += 2 * h.back(); }
+        for (auto& v : h) v *= 0.5 / sum;
+        pad = 0; while ((2 * H + pad) % multiple) ++pad;
+    }
+    struct Line                                  // ligne a retard doublee (lecture contigue)
+    {
+        std::vector<double> d; int n = 0, w = 0;
+        void init (int N) { n = N; d.assign ((size_t) (2 * N), 0.0); w = 0; }
+        void push (double x) noexcept { w = w == 0 ? n - 1 : w - 1; d[(size_t) w] = d[(size_t) (w + n)] = x; }
+        const double* at() const noexcept { return &d[(size_t) w]; }
+    };
+    void up (Line& s, double x, double& a, double& b) const noexcept
+    {
+        s.push (x); const double* z = s.at(); const int c = (half - 1) / 2; double acc = 0;
+        for (size_t i = 0; i < h.size(); ++i) acc += h[i] * (z[c - (int) i] + z[c + 1 + (int) i]);
+        a = 2 * acc; b = z[c];                   // half impair : phase paire = FIR, phase impaire = retard pur
+    }
+    double down (Line& s, double a, double b) const noexcept
+    {
+        s.push (a); const double* z0 = s.at() + pad; double acc = 0.5 * z0[half];
+        for (size_t i = 0; i < h.size(); ++i) acc += h[i] * (z0[half - 1 - 2 * (int) i] + z0[half + 1 + 2 * (int) i]);
+        s.push (b); return acc;
+    }
+};
+
+//------------------------------------------------------------------ traitement par blocs, x1 a x16
+struct Processor
+{
+    Engine eng; int stages = 0, latency = 0; double fs = 48000;
+    HalfBand hb[4]; HalfBand::Line u[4][4], d[4][2]; double buf[4][16] {};
+
+    // x2, x4... se rapportent a 44,1 / 48 kHz : un projet a 96 kHz en x2 n'est pas surechantillonne
+    static int stagesFor (double rate, int mult)
+    { const double base = std::fmod (rate, 44100.0) < 1 ? 44100 : 48000; int s = 0; while (s < 4 && rate * (1 << s) * 1.01 < base * mult) ++s; return mult <= 1 ? 0 : s; }
+
+    void prepare (double rate, int mult)
+    {
+        fs = rate; stages = stagesFor (rate, mult); latency = 0;
+        for (int i = 0; i < stages; ++i)
+        {
+            i == 0 ? hb[i].design (63, 8.9, 2) : hb[i].design (i == 1 ? 15 : 11, 8.9, 1 << (i + 1));
+            latency += (2 * hb[i].half + hb[i].pad) >> (i + 1);
+            for (auto& l : u[i]) l.init (hb[i].half + 1);
+            for (auto& l : d[i]) l.init (2 * hb[i].half + 1 + hb[i].pad);
+        }
+        eng.prepare (rate * (1 << stages));
+    }
+    void set (const Params& q) { eng.set (q); }
+    void clear()                                 // lignes a zero, sans allocation (bascule de qualite dans le thread audio)
+    {
+        for (int i = 0; i < stages; ++i)
+        { for (auto& l : u[i]) std::fill (l.d.begin(), l.d.end(), 0.0); for (auto& l : d[i]) std::fill (l.d.begin(), l.d.end(), 0.0); }
+        eng.reset();
+    }
+    void sample (double& l, double& r, double eL = 0, double eR = 0) noexcept
+    {
+        if (stages == 0) { eng.process (l, r, eL, eR); return; }
+        const int nc = eng.p.ext ? 4 : 2; const double src[4] { l, r, eL, eR };
+        for (int c = 0; c < nc; ++c)
+        {
+            double t[16]; buf[c][0] = src[c];
+            for (int s = 0; s < stages; ++s)
+            { const int n = 1 << s; for (int i = 0; i < n; ++i) hb[s].up (u[s][c], buf[c][i], t[2 * i], t[2 * i + 1]); std::copy (t, t + 2 * n, buf[c]); }
+        }
+        for (int i = 0; i < (1 << stages); ++i) eng.process (buf[0][i], buf[1][i], buf[2][i], buf[3][i]);
+        for (int c = 0; c < 2; ++c)
+            for (int s = stages - 1; s >= 0; --s)
+                for (int i = 0; i < (1 << s); ++i) buf[c][i] = hb[s].down (d[s][c], buf[c][2 * i], buf[c][2 * i + 1]);
+        l = buf[0][0]; r = buf[1][0];
+    }
+};
+}
