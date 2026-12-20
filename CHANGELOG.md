@@ -1,0 +1,9 @@
+# Changelog Glued
+
+## 1.0.0 (20 déc. 2026)
+- Premier compresseur de bus NINE HANDS | DSP à rétroaction : Threshold, Makeup, Ratio 2:1 / 4:1 / 10:1, Attack 0,01 à 30 ms, Release 0,1 à 1,2 s et Auto, Range, Mix, Low Cut du détecteur, Stereo Link.
+- Range agit dans la boucle de commande : il plafonne la réduction et adoucit l'attaque.
+- Peak Clip (plafond -0,5 dBFS), entrée sidechain externe (entrées 3/4), comparaison A / B.
+- Suréchantillonnage OFF / 2X / 4X / 8X / 16X, bascule sans clic, latence annoncée au DAW.
+- Façade verticale graphite, accent menthe, vu-mètre à aiguille de réduction de gain, touches à biseau doux.
+- 13 presets, MIDI Learn sur tous les réglages (aucun CC par défaut), tailles 60 / 75 / 100 %, Glow 25 à 100 %.
