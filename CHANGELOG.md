@@ -1,5 +1,8 @@
 # Changelog Glued
 
+## 1.0.1 (20 déc. 2026)
+- Nom de fabricant « Nine Hands DSP » au lieu de « NINE HANDS | DSP » : REAPER range désormais le plugin dans le dossier « Nine Hands DSP » (il coupait l'ancien nom au « | » et affichait « NINE HANDS »). Les projets existants retrouvent le plugin normalement.
+
 ## 1.0.0 (20 déc. 2026)
 - Premier compresseur de bus NINE HANDS | DSP à rétroaction : Threshold, Makeup, Ratio 2:1 / 4:1 / 10:1, Attack 0,01 à 30 ms, Release 0,1 à 1,2 s et Auto, Range, Mix, Low Cut du détecteur, Stereo Link.
 - Range agit dans la boucle de commande : il plafonne la réduction et adoucit l'attaque.
