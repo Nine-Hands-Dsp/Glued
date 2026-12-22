@@ -1,5 +1,10 @@
 # Changelog Glued
 
+## 1.2.5 (23 déc. 2026)
+- Coude du compresseur : la compression ne commence plus avant le seuil, puis entre progressivement.
+- Relâchement plus juste aux petites valeurs de Range (5 à 16 dB).
+- Ratios 2:1 et 10:1, Attack et Release inchangés à l'écoute (même niveau, mêmes temps).
+
 ## 1.2.4 (23 déc. 2026)
 - Range : aux petites valeurs, la réduction n'est plus limitée trop tôt ; plafond plus franc.
 

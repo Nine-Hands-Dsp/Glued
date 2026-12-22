@@ -24,7 +24,11 @@ inline double kThOffsetR[3] { -9.10, 0.63, 3.69 };   // 2:1, 4:1, 10:1 : , le se
 // VCA : harmonique 2 proportionnelle a la reduction (par dB de reduction, pleine echelle)
 constexpr double kVcaH2 = 0.00201;
 inline double kVcaH2Scale = 0.0;   // 1.2.3 : retiree. Avec les temps recales, la distorsion vient toute de l'ondulation du gain
-inline double kRangeOff = 0.8, kRangeExp = 6.0, kRangeLeak = 0.0;   // fuite testee : 0 reste le meilleur // Range : plafond reel = valeur affichee - 0,8 dB, plafond franc
+inline double kRangeOff = 0.8, kRangeExp = 5.0, kRangeLeak = 0.0;   // Range : plafond reel = valeur affichee - 0,8 dB
+// 1.2.5 : coude quadratique ; largeur et decalage de seuil par ratio 2:1 / 4:1 / 10:1
+inline bool kKneeQuad = true; inline double kKneeK = 1.005;
+inline double kQW[3] { 6.7, 4.25, 2.1 }, kQO[3] { -9.327, 0.5, 3.601 };
+inline double kOutOff = 0.0, kOutExp = 6.0;   // plafond de sortie distinct de la charge : essaye, moins fidele (0 = coupe)
 
 // Constantes de temps internes par cran: marche -30 / -6 / -30 dBFS, 63 % du chemin)
 constexpr double kAttNom[] { 0.01, 0.1, 0.3, 1, 3, 10, 30 };
@@ -76,31 +80,43 @@ struct Cell
         const double q4 = std::pow (v / R, kRangeExp), s = std::pow (1.0 + q4, -1.0 / kRangeExp), d0 = s / (1.0 + q4);
         dv = d0 + kRangeLeak * (1.0 - d0); return v * s + kRangeLeak * (v - v * s);   // fuite : la reduction monte encore un peu au-dela du plafond
     }
+    // plafond de la reduction appliquee (sous celui de la charge : la charge continue de monter, d'ou un relachement retarde)
+    static double outCap (double c, double Ro, double& dg) noexcept
+    {
+        if (c <= 0 || Ro > 1.0e3) { dg = 1; return c; }
+        const double q = std::pow (c / Ro, kOutExp), s = std::pow (1.0 + q, -1.0 / kOutExp);
+        dg = s / (1.0 + q); return c * s;
+    }
     // Boucle de retroaction resolue sans retard : c = c0 + hA * (plafond (k * coude (x - c - T)) - c)
-    double step (double xDb, double T, double R, const K& n) noexcept
+    double step (double xDb, double T, double R, const K& n, double Ro = 1.0e9) noexcept
     {
         c1 *= n.d1; c2 *= n.d2;
         const double c0 = c1 + c2;
         double lo = c0, hi = std::max (c0, R), c = c0;      // encadrement : Newton ne peut pas diverger
         for (int i = 0; i < 12; ++i)
         {
-            const double u = (xDb - c - T) / n.knee;
+            double dg; const double gc = outCap (c, Ro, dg);
+            const double u = (xDb - gc - T) / n.knee;
             double sp, sg;
-            if (u > 30) { sp = u; sg = 1; }
+            if (kKneeQuad)
+            {   // coude quadratique : rien sous le debut du coude, droite au-dessus
+                if (u <= -0.5) { sp = 0; sg = 0; } else if (u >= 0.5) { sp = u; sg = 1; } else { sp = 0.5 * (u + 0.5) * (u + 0.5); sg = u + 0.5; }
+            }
+            else if (u > 30) { sp = u; sg = 1; }
             else if (u < -30) { sp = 0; sg = 0; }
             else { const double e = std::exp (u); sp = std::log1p (e); sg = e / (1 + e); }
             double dv; const double tgt = ceiling (n.k * n.knee * sp, R, dv);
-            if (i == 0 && tgt <= c0) return c0;             // diode bloquee : decharge seule
+            if (i == 0 && tgt <= c0) { double d2; return outCap (c0, Ro, d2); }             // diode bloquee : decharge seule
             const double f = c - c0 - n.hA * (tgt - c);
             if (f > 0) hi = c; else lo = c;
-            double nx = c - f / (1 + n.hA * (1 + dv * n.k * sg));
+            double nx = c - f / (1 + n.hA * (1 + dv * n.k * sg * dg));
             if (std::abs (nx - c) < 1.0e-9) break;           // deja a l'equilibre : surtout aucun saut
             if (nx < lo || nx > hi) nx = 0.5 * (lo + hi);
             c = nx;
         }
         const double dc = std::max (0.0, c - c0);
         c1 += dc * (1 - n.share2); c2 += dc * n.share2;
-        return c1 + c2;
+        double dg; return outCap (c1 + c2, Ro, dg);
     }
 };
 
@@ -140,10 +156,10 @@ struct Engine
     void set (const Params& q)
     {
         p = q;
-        T.t = p.thresholdDb + (p.thOff < 1e8 ? p.thOff : kThOffsetR[p.ratio < 3 ? 0 : (p.ratio < 7 ? 1 : 2)]); R.t = std::max (0.001, rangeEff (p.rangeDb)); mk.t = p.makeupDb; mix.t = p.mix; link.t = p.link;
+        T.t = p.thresholdDb + (p.thOff < 1e8 ? p.thOff : (kKneeQuad ? kQO : kThOffsetR)[p.ratio < 3 ? 0 : (p.ratio < 7 ? 1 : 2)]); R.t = std::max (0.001, rangeEff (p.rangeDb)); mk.t = p.makeupDb; mix.t = p.mix; link.t = p.link;
         hp.t = p.hpHz; in.t = p.in; clip.t = p.clip;
-        n.k = (p.ratio - 1) * 1.02;   // pente
-        n.knee = p.ratio < 3 ? 1.26 : (p.ratio < 7 ? 0.8 : 0.4);   // coude, dec. 2026)
+        n.k = (p.ratio - 1) * kKneeK;   // pente
+        { const int ri = p.ratio < 3 ? 0 : (p.ratio < 7 ? 1 : 2); n.knee = kKneeQuad ? kQW[ri] : (p.ratio < 3 ? 1.26 : (p.ratio < 7 ? 0.8 : 0.4)); }   // coude, dec. 2026)
         // la retroaction accelere l'attaque : constante RC = 4 x la valeur gravee -> 63 % a l'heure en 4:1
         lnA.t = std::log (1000.0 / (fs * (p.rawTimes ? p.attackMs : attackRaw (p.attackMs)) * 4.0));
         if (p.releaseS > 0)
@@ -165,13 +181,13 @@ struct Engine
         const double src[2] { p.ext ? eL : x[0], p.ext ? eR : x[1] };
         for (int i = 0; i < 2; ++i)                          // coupe-bas 1er ordre (TPT), exact a toute frequence
         { const double v = (src[i] - hx[i]) * a, lp = v + hx[i]; hx[i] = lp + v; s[i] = f > 0.5 ? src[i] - lp : src[i]; det[i] = std::abs (s[i]); }
-        const double m = std::max (det[0], det[1]), lk = link.next (sm), th = T.next (smK), rg = R.next (sm);
+        const double m = std::max (det[0], det[1]), lk = link.next (sm), th = T.next (smK), rg = R.next (sm), rd = rg + kRangeOff, ro = kOutOff > 0 ? std::max (0.5 * rd, rd - kOutOff) : 1.0e9;
         const double on = in.next (sm), mx = mix.next (sm), mu = mk.next (smK), cl = clip.next (sm);
         double big = 0;
         for (int i = 0; i < 2; ++i)
         {
             const double xDb = 8.685889638065035 * std::log (det[i] + lk * (m - det[i]) + 1.0e-10);
-            const double c = cell[i].step (xDb, th, rg, n);
+            const double c = cell[i].step (xDb, th, rg, n, ro);
             big = std::max (big, c);
             const double x2 = x[i] * x[i]; sq[i] += sqA * (x2 - sq[i]);
             const double vca = x[i] + kVcaH2 * kVcaH2Scale * on * c * (x2 - sq[i]);   // VCA : H2 qui grandit avec la reduction
