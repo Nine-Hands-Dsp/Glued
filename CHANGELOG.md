@@ -1,5 +1,8 @@
 # Changelog Glued
 
+## 1.2.3 (22 déc. 2026)
+- Distorsion sous compression plus faible : l'harmonique 2 ajoutée en 1.1.0 est retirée.
+
 ## 1.2.2 (22 déc. 2026)
 - Vu-mètre de compression : 0 dB à gauche (aiguille au repos à gauche), 20 dB à droite, échelle linéaire graduée 0 / 4 / 8 / 12 / 16 / 20, zone rouge de 16 à 20 dB.
 
