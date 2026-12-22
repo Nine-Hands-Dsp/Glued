@@ -1,5 +1,8 @@
 # Changelog Glued
 
+## 1.2.1 (22 déc. 2026)
+- Ratio recalé sur The Glue (mesure Klone) : sur The Glue, le seuil réel dépend du ratio. À réglages égaux, 2:1 compresse plus que 4:1 et 10:1 un peu moins (-10,1 / -8,2 / -7,3 dB au lieu de -5,4 / -8,3 / -10,0). Les presets en 2:1 compressent donc nettement plus qu'avant.
+
 ## 1.2.0 (22 déc. 2026)
 - Attack et Release recalés cran par cran sur The Glue, mesurés avec Klone. Le relâchement était 2 à 2,5 fois trop lent (Release 0,6 s : retour en 220 ms au lieu de 513 ms) et les attaques longues 2 fois trop lentes. Les 7 crans d'Attack, les 6 crans de Release et le mode Auto tombent maintenant à la milliseconde près.
 - Courbe de compression réajustée avec ces nouveaux temps : moins de 0,11 dB d'écart avec The Glue sur toute la course du Threshold.
