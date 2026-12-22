@@ -1,5 +1,10 @@
 # Changelog Glued
 
+## 1.2.5 (23 déc. 2026)
+- Coude du compresseur recalé sur The Glue (mesure Klone) : Glued commençait à compresser un peu avant le seuil. Le coude est maintenant net en bas, comme sur The Glue : rien sous le début du coude, puis une entrée progressive. Écart de 0,1 dB au plus sur toute la course du Threshold.
+- Relâchement aux petites valeurs de Range recalé du même coup : à Range 5 à 16 dB, il est à 1 ms près celui de The Glue (jusqu'à 10 ms d'écart en 1.2.4).
+- Ratios 2:1 et 10:1, Attack et Release inchangés à l'écoute (même niveau, mêmes temps).
+
 ## 1.2.4 (23 déc. 2026)
 - Range recalé sur The Glue (mesure Klone) : aux petites valeurs, Glued limitait la réduction trop tôt (Range 2 dB : 1,9 dB au lieu de 1,1). Le plafond réel suit maintenant celui de The Glue (valeur affichée - 0,8 dB, plafond plus franc) : écart de 0,1 dB au plus de 2 à 82 dB, attaque et relâchement inchangés aux grandes valeurs.
 

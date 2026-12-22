@@ -49,8 +49,31 @@ struct RenderTool
         auto m = e->buildContextMenu(); int n = 0; for (PopupMenu::MenuItemIterator it (m, true); it.next();) ++n; ck (n > 60, "menu : " + String (n) + " lignes");
     }
 };
+
+// Mesure Klone (dynOf + niveau) sur le vrai processeur : GLUED_DYN=1
+static int dynProbe()
+{
+    const double fs = 48000; auto db = [] (double x) { return 20 * std::log10 (std::max (1e-12, x)); };
+    for (double rg : { 2.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 16.0, 80.0 }) for (int os : { 0, 2 })
+    {
+        auto mk = [&] () { auto p = std::make_unique<GluedProcessor>(); p->enableAllBuses(); p->setParam ("threshold", -30); p->setParam ("range", (float) rg); p->setParam ("os", (float) os); p->setRateAndBufferSizeDetails (fs, 64); p->prepareToPlay (fs, 64); p->reset(); return p; };
+        const int lat = mk()->getLatencySamples();
+        auto render = [&] (std::vector<double>& in) { auto p = mk(); const int pre = (int) (0.6 * fs); const int N = (int) in.size() + pre + lat; Buf b (2, N); b.clear(); for (int i = 0; i < (int) in.size(); ++i) for (int c = 0; c < 2; ++c) b.setSample (c, pre + i, (float) in[(size_t) i]); run (*p, b, 64); std::vector<double> o (in.size()); for (size_t i = 0; i < in.size(); ++i) o[i] = b.getSample (0, pre + lat + (int) i); return o; };
+        std::vector<double> in ((size_t) (fs * 3.5)); const double lo = std::pow (10, -1.5), hi = std::pow (10, -0.3);
+        for (size_t i = 0; i < in.size(); ++i) { const double t = i / fs; in[i] = (t < 1 || t >= 2 ? lo : hi) * std::sin (2 * M_PI * 440 * t); }
+        auto out = render (in);
+        auto rms = [&] (const std::vector<double>& x, size_t a) { double s = 0; for (size_t i = a; i < a + 96 && i < x.size(); ++i) s += x[i] * x[i]; return std::sqrt (s / 96); };
+        auto g = [&] (double t) { auto a = (size_t) (t * fs); return db (rms (out, a)) - db (rms (in, a)); };
+        auto step = [&] (double t0, double t1) { double a = g (t0 + 0.0025), b = 0.5 * (g (t1 - 0.06) + g (t1 - 0.02)); if (std::abs (b - a) < 1) return (double) NAN; for (double t = t0 + 0.002; t < t1; t += 0.001) if (std::abs (g (t) - a) >= 0.632 * std::abs (b - a)) return (t - t0) * 1000; return (double) NAN; };
+        std::vector<double> s1 ((size_t) (fs * 0.7)); for (size_t i = 0; i < s1.size(); ++i) s1[i] = 0.125 * std::sin (2 * M_PI * 440 * i / fs);
+        auto o1 = render (s1); double a = 0, b = 0; for (size_t i = 24000; i < 33600; ++i) { a += o1[i] * o1[i]; b += s1[i] * s1[i]; }
+        printf ("Range %5.1f os %d : niveau %6.2f  att %4.0f  rel %4.0f  (a %.2f b %.2f)\n", rg, os, 10 * std::log10 (a / b), step (1, 2), step (2, 3.5), g (2.0025), 0.5 * (g (3.44) + g (3.48)));
+    }
+    return 0;
+}
 int main()
 {
+    if (std::getenv ("GLUED_DYN")) { ScopedJuceInitialiser_GUI g0; return dynProbe(); }
     ScopedJuceInitialiser_GUI gui;
     const double fs = 48000; const int N = 48000;
     auto mk = [&] (GluedProcessor& p, double f = 48000) { p.enableAllBuses(); p.setRateAndBufferSizeDetails (f, 512); p.prepareToPlay (f, 512); };
