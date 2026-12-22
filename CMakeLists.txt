@@ -6,7 +6,7 @@ if(APPLE)
   set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "" FORCE)
 endif()
 
-project(Glued VERSION 1.2.1)
+project(Glued VERSION 1.2.2)
 
 include(FetchContent)
 # JUCE : dossier JUCE/ local s'il existe, sinon archive officielle

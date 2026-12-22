@@ -124,10 +124,9 @@ void GluedEditor::buildCaches (float ps)                        // timer seuleme
 }
 
 //------------------------------------------------------------------ dessin
-float GluedEditor::needleAngle (float db)                       // 0 dB à droite, 20 dB à gauche (même loi que la graduation)
+float GluedEditor::needleAngle (float db)                       // comme The Glue : 0 dB à gauche, 20 dB à droite, échelle linéaire (même loi que la graduation)
 {
-    const float f = std::pow (jlimit (0.0f, 20.6f, db) / 20.0f, 0.62f);
-    return GlLayout::vuHalfAngle * (1.0f - 2.0f * f);
+    return GlLayout::vuHalfAngle * (2.0f * jlimit (0.0f, 20.6f, db) / 20.0f - 1.0f);
 }
 
 void GluedEditor::paintNeedle (Graphics& g)

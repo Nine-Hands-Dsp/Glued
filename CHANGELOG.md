@@ -1,5 +1,8 @@
 # Changelog Glued
 
+## 1.2.2 (22 déc. 2026)
+- Vu-mètre de compression dans le sens de The Glue : 0 dB à gauche (aiguille au repos à gauche), 20 dB à droite, échelle linéaire graduée 0 / 4 / 8 / 12 / 16 / 20, zone rouge de 16 à 20 dB.
+
 ## 1.2.1 (22 déc. 2026)
 - Ratio recalé sur The Glue (mesure Klone) : sur The Glue, le seuil réel dépend du ratio. À réglages égaux, 2:1 compresse plus que 4:1 et 10:1 un peu moins (-10,1 / -8,2 / -7,3 dB au lieu de -5,4 / -8,3 / -10,0). Les presets en 2:1 compressent donc nettement plus qu'avant.
 
