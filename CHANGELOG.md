@@ -1,5 +1,8 @@
 # Changelog Glued
 
+## 1.2.3 (22 déc. 2026)
+- Distorsion sous compression recalée sur The Glue (mesure Klone) : avec les temps d'attaque et de relâchement justes, la distorsion de The Glue vient toute de l'ondulation du gain. L'harmonique 2 ajoutée en 1.1.0 la rendait 2 à 5 dB trop forte : elle est retirée. Écart avec The Glue maintenant de 0,3 dB au plus, sur toute la course du Threshold et tous les crans de Release.
+
 ## 1.2.2 (22 déc. 2026)
 - Vu-mètre de compression dans le sens de The Glue : 0 dB à gauche (aiguille au repos à gauche), 20 dB à droite, échelle linéaire graduée 0 / 4 / 8 / 12 / 16 / 20, zone rouge de 16 à 20 dB.
 

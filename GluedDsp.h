@@ -25,6 +25,7 @@ constexpr double kThOffset = 0.63;   // 4:1
 inline double kThOffsetR[3] { -9.10, 0.63, 3.69 };   // 2:1, 4:1, 10:1 : sur The Glue, le seuil reel depend du ratio (mesure Klone)
 // VCA : harmonique 2 proportionnelle a la reduction (par dB de reduction, pleine echelle)
 constexpr double kVcaH2 = 0.00201;
+inline double kVcaH2Scale = 0.0;   // 1.2.3 : retiree. Avec les temps recales, la distorsion de The Glue vient toute de l'ondulation du gain (Klone)
 
 // Constantes de temps internes par cran, recalees sur The Glue (mesure Klone : marche -30 / -6 / -30 dBFS, 63 % du chemin)
 constexpr double kAttNom[] { 0.01, 0.1, 0.3, 1, 3, 10, 30 };
@@ -171,7 +172,7 @@ struct Engine
             const double c = cell[i].step (xDb, th, rg, n);
             big = std::max (big, c);
             const double x2 = x[i] * x[i]; sq[i] += sqA * (x2 - sq[i]);
-            const double vca = x[i] + kVcaH2 * on * c * (x2 - sq[i]);   // VCA : H2 qui grandit avec la reduction
+            const double vca = x[i] + kVcaH2 * kVcaH2Scale * on * c * (x2 - sq[i]);   // VCA : H2 qui grandit avec la reduction
             const double wet = vca * dbToLin (on * (mu - c));   // COMP coupe : 0 dB de reduction et de MAKEUP
             double y = x[i] + mx * (wet - x[i]);
             outPeak = std::max (outPeak, std::abs (y));
