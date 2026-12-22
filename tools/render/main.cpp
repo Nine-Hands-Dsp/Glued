@@ -71,7 +71,7 @@ int main()
         GluedProcessor p; p.setParam ("ext", 1); p.setParam ("threshold", -30); auto l = p.getBusesLayout(); l.inputBuses.getReference (1) = AudioChannelSet::disabled(); ck (p.setBusesLayout (l), "bus sidechain desactivable"); p.setRateAndBufferSizeDetails (fs, 512); p.prepareToPlay (fs, 512); auto b = noise (2, N, 0.3f); run (p, b, 512); ck (p.grNow.load() > 5, "EXT sans entree branchee : detection interne");
     }
     {   // mono
-        GluedProcessor p; AudioProcessor::BusesLayout l; l.inputBuses.add (AudioChannelSet::mono()); l.inputBuses.add (AudioChannelSet::disabled()); l.outputBuses.add (AudioChannelSet::mono()); ck (p.setBusesLayout (l), "mono accepte"); p.setRateAndBufferSizeDetails (fs, 512); p.prepareToPlay (fs, 512); auto b = noise (1, N, 0.3f); run (p, b, 512); ck (b.getMagnitude (0, N) > 0.1f && p.grNow.load() > 1, "mono traite");
+        GluedProcessor p; p.setParam ("threshold", -18); AudioProcessor::BusesLayout l; l.inputBuses.add (AudioChannelSet::mono()); l.inputBuses.add (AudioChannelSet::disabled()); l.outputBuses.add (AudioChannelSet::mono()); ck (p.setBusesLayout (l), "mono accepte"); p.setRateAndBufferSizeDetails (fs, 512); p.prepareToPlay (fs, 512); auto b = noise (1, N, 0.3f); run (p, b, 512); ck (b.getMagnitude (0, N) > 0.1f && p.grNow.load() > 1, "mono traite");
     }
     {   // bascules sans clic : plus grand saut seconde différence, sinus 100 Hz
         for (auto id : { "os", "power", "in", "clip", "ext", "ratio", "attack", "release" }) { GluedProcessor p; p.setParam ("threshold", -30); p.setParam ("makeup", 6); mk (p); MidiBuffer m; double mx = 0, steady = 0; float z1 = 0, z2 = 0; 

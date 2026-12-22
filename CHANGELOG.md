@@ -1,5 +1,12 @@
 # Changelog Glued
 
+## 1.1.0 (22 déc. 2026)
+- Courbe de compression : coude plus net (2:1, 4:1 et 10:1), Glued ne compresse plus trop tôt ni trop fort.
+- Couleur de VCA : une harmonique 2 apparaît avec la réduction de gain et grandit avec elle (rien sans compression).
+- Réglages de départ : Threshold 0 dB, Attack 1 ms, Release 0,4 s. Un nouveau Glued ne touche plus le son tant qu'on ne baisse pas le Threshold. Les projets existants gardent leurs réglages.
+- Threshold et Makeup glissent plus doucement quand on les tourne vite.
+- Suréchantillonnage 4X : latence réduite (58 échantillons au lieu de 71), aigus toujours plats jusqu'à 20 kHz.
+
 ## 1.0.1 (20 déc. 2026)
 - Nom de fabricant « Nine Hands DSP » au lieu de « NINE HANDS | DSP » : REAPER range désormais le plugin dans le dossier « Nine Hands DSP » (il coupait l'ancien nom au « | » et affichait « NINE HANDS »). Les projets existants retrouvent le plugin normalement.
 

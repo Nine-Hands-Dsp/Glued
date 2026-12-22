@@ -18,15 +18,15 @@ AudioProcessorValueTreeState::ParameterLayout GluedProcessor::createLayout()
     // THRESHOLD : le potard descend le seuil en tournant à droite (0 -> -40 dB)
     l.add (std::make_unique<F> (ParameterID { "threshold", 1 }, "Threshold",
         NormalisableRange<float> (-40.0f, 0.0f, [] (float, float, float v) { return -40.0f * v; }, [] (float, float, float x) { return jlimit (0.0f, 1.0f, -x / 40.0f); }, nullptr),
-        -18.0f, A().withStringFromValueFunction ([] (float v, int) { return String (std::abs (v) < 0.05f ? 0.0f : v, 1) + " dB"; }).withValueFromStringFunction (num)));
+        0.0f, A().withStringFromValueFunction ([] (float v, int) { return String (std::abs (v) < 0.05f ? 0.0f : v, 1) + " dB"; }).withValueFromStringFunction (num)));
     // RANGE : 0 à 80 dB, butée = FULL (82 dB)
     l.add (std::make_unique<F> (ParameterID { "range", 1 }, "Range", NormalisableRange<float> (0.0f, 80.0f), 80.0f,
         A().withStringFromValueFunction ([] (float v, int) { return v >= 79.9f ? String ("Full") : "-" + String (v, 1) + " dB"; })
            .withValueFromStringFunction ([] (const String& t) { return t.startsWithIgnoreCase ("f") ? 80.0f : std::abs (t.getFloatValue()); })));
     l.add (std::make_unique<F> (ParameterID { "makeup", 1 }, "Makeup", NormalisableRange<float> (0.0f, 40.0f), 0.0f,
         A().withStringFromValueFunction ([] (float v, int) { return "+" + String (v, 1) + " dB"; }).withValueFromStringFunction (num)));
-    l.add (std::make_unique<Ch> (ParameterID { "attack", 1 }, "Attack", StringArray { "0.01 ms", "0.1 ms", "0.3 ms", "1 ms", "3 ms", "10 ms", "30 ms" }, 5));
-    l.add (std::make_unique<Ch> (ParameterID { "release", 1 }, "Release", StringArray { "0.1 s", "0.2 s", "0.4 s", "0.6 s", "0.8 s", "1.2 s", "Auto" }, 6));
+    l.add (std::make_unique<Ch> (ParameterID { "attack", 1 }, "Attack", StringArray { "0.01 ms", "0.1 ms", "0.3 ms", "1 ms", "3 ms", "10 ms", "30 ms" }, 3));
+    l.add (std::make_unique<Ch> (ParameterID { "release", 1 }, "Release", StringArray { "0.1 s", "0.2 s", "0.4 s", "0.6 s", "0.8 s", "1.2 s", "Auto" }, 2));
     l.add (std::make_unique<Ch> (ParameterID { "ratio", 1 }, "Ratio", StringArray { "2:1", "4:1", "10:1" }, 1));
     // MIX : course fine aux extrémités (glued::mixFromKnob), inverse par dichotomie
     l.add (std::make_unique<F> (ParameterID { "mix", 1 }, "Mix",
