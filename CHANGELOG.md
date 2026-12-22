@@ -1,5 +1,8 @@
 # Changelog Glued
 
+## 1.2.4 (23 déc. 2026)
+- Range : aux petites valeurs, la réduction n'est plus limitée trop tôt ; plafond plus franc.
+
 ## 1.2.3 (22 déc. 2026)
 - Distorsion sous compression plus faible : l'harmonique 2 ajoutée en 1.1.0 est retirée.
 
