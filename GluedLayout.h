@@ -15,6 +15,6 @@ namespace GlLayout
     constexpr float keyY = 940, keyW = 162, keyH = 88;
     constexpr float screenX = 353, screenY = 1062, screenW = 894, screenH = 70;
     constexpr float vuX = 250, vuY = 285, vuW = 1100, vuH = 560;
-    constexpr float vuPivotX = 800, vuPivotY = 1025, vuRadius = 590, vuHalfAngle = 48;   // 0 dB à droite, 20 dB à gauche
+    constexpr float vuPivotX = 800, vuPivotY = 1025, vuRadius = 590, vuHalfAngle = 48;   // 0 dB à gauche, 20 dB à droite
     constexpr float ledX[2] = { 1260, 1420 }, ledY = 70, ledSize = 60, haloSize = 200;
 }

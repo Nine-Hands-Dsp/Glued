@@ -102,7 +102,7 @@ def save(a,name):
 def wr(p,name):
     p=p.copy();p[...,:3]/=np.maximum(p[...,3:]/255,1e-4);cv2.imwrite(OUT+name,np.clip(p,0,255).round().astype('u1'))
 PX,PY,RA,HA=x0+w/2,y0+150+590,590,48
-AN=lambda d:HA-2*HA*(d/20)**.62
+AN=lambda d:-HA+2*HA*(d/20)   # comme : 0 dB a gauche, 20 dB a droite, echelle lineaire
 LY=layer();c.save();rr(x0+10,y0+10,w-20,h-20,16);c.clip()
 gl=C.RadialGradient(PX,y0+h+40,0,PX,y0+h+40,620)
 for q,a in((0,.20),(.35,.10),(.7,.025),(1,0)):gl.add_color_stop_rgba(q,0,.62,.47,a)
@@ -111,12 +111,12 @@ c.restore();wr(save(LY,0),'VU_Glow.png')
 LY=layer();c.save();rr(x0+10,y0+10,w-20,h-20,16);c.clip()
 RED=(.93,.22,.20)
 c.set_line_cap(C.LINE_CAP_BUTT)
-def seg(d0,d1,wd,col):c.set_line_width(wd);c.set_line_cap(C.LINE_CAP_BUTT);c.set_source_rgb(*col);c.new_path();c.arc(PX,PY,RA,math.radians(AN(d1)-90),math.radians(AN(d0)-90));c.stroke()
-seg(0,10,4,INK);seg(10,20,10,RED)
-for d in(0,1,2,3,5,7,10,15,20):
-    col=RED if d>10 else INK;line(P(PX,PY,RA,AN(d)),P(PX,PY,RA+26,AN(d)),4.5,col)
+def seg(d0,d1,wd,col):c.set_line_width(wd);c.set_line_cap(C.LINE_CAP_BUTT);c.set_source_rgb(*col);c.new_path();c.arc(PX,PY,RA,math.radians(AN(d0)-90),math.radians(AN(d1)-90));c.stroke()
+seg(0,16,4,INK);seg(16,20,10,RED)
+for d in(0,4,8,12,16,20):
+    col=RED if d>16 else INK;line(P(PX,PY,RA,AN(d)),P(PX,PY,RA+26,AN(d)),4.5,col)
     X,Y=P(PX,PY,RA+56,AN(d));c.save();c.translate(X,Y);c.rotate(math.radians(AN(d)));text(str(d),0,0,32,col,track=False);c.restore()
-for d in(.5,1.5,2.5,4,6,8,9,12,14,17):line(P(PX,PY,RA,AN(d)),P(PX,PY,RA+15,AN(d)),2.6,RED if d>10 else DIM)
+for d in(1,2,3,5,6,7,9,10,11,13,14,15,17,18,19):line(P(PX,PY,RA,AN(d)),P(PX,PY,RA+15,AN(d)),2.6,RED if d>16 else DIM)
 text('GAIN REDUCTION',x0+38,y0+h-46,22,al=0,sp=1);text('dB',x0+w-38,y0+h-46,22,al=2)
 c.restore();wr(save(LY,0),'VU_Scale.png')
 LY=layer();c.save();rr(x0+10,y0+10,w-20,h-20,16);c.clip()
