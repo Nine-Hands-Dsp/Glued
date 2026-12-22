@@ -20,6 +20,11 @@ namespace glued
 constexpr double kPi = 3.14159265358979323846;
 inline double dbToLin (double d) noexcept { return std::exp (d * 0.11512925464970229); }
 
+// Le seuil effectif de The Glue est 0,75 dB au-dessus de la valeur affichee (mesure Klone, sinus en crete)
+constexpr double kThOffset = 0.75;
+// VCA : harmonique 2 proportionnelle a la reduction (par dB de reduction, pleine echelle)
+constexpr double kVcaH2 = 0.00201;
+
 struct Params
 {
     double thresholdDb = -20, rangeDb = 82, makeupDb = 0, attackMs = 10;
@@ -92,21 +97,22 @@ struct Smooth                                    // anti-zip des reglages contin
 //------------------------------------------------------------------ moteur (a la frequence surechantillonnee)
 struct Engine
 {
-    double fs = 48000, sm = 0, dcA = 0, mA = 0, mPow = 0;
+    double fs = 48000, sm = 0, smK = 0, dcA = 0, mA = 0, mPow = 0, sqA = 0;
     Cell cell[2]; Cell::K n {}; Params p;
-    double dx[2] {}, dy[2] {}, hx[2] {}, hy[2] {}, hpA = 1;
+    double dx[2] {}, dy[2] {}, hx[2] {}, hy[2] {}, sq[2] {}, hpA = 1;
     Smooth T, R, mk, mix, link, hp, in, clip, lnA;   // lnA : temps d'attaque (log), glisse au lieu de sauter
     double grPeak = 0, outPeak = 0, clipAmount = 0;          // remis a zero par clearMeters()
 
     void prepare (double rate)
     {
-        fs = rate; sm = 1 - std::exp (-1 / (fs * 0.008)); mA = 1 - std::exp (-1 / (fs * 0.06));
+        fs = rate; sm = 1 - std::exp (-1 / (fs * 0.008)); smK = 1 - std::exp (-1 / (fs * 0.025));
+        sqA = 1 - std::exp (-2 * kPi * 8.0 / fs); mA = 1 - std::exp (-1 / (fs * 0.06));
         dcA = std::exp (-2 * kPi * 2.0 / fs);
         set (p); reset();
     }
     void reset()
     {
-        cell[0] = cell[1] = {}; for (int i = 0; i < 2; ++i) dx[i] = dy[i] = hx[i] = hy[i] = 0;
+        cell[0] = cell[1] = {}; for (int i = 0; i < 2; ++i) dx[i] = dy[i] = hx[i] = hy[i] = sq[i] = 0;
         for (auto* s : { &T, &R, &mk, &mix, &link, &hp, &in, &clip, &lnA }) s->snap (s->t);
         n.hA = std::exp (lnA.y);
         mPow = 0; clearMeters();
@@ -117,10 +123,10 @@ struct Engine
     void set (const Params& q)
     {
         p = q;
-        T.t = p.thresholdDb; R.t = std::max (0.001, p.rangeDb); mk.t = p.makeupDb; mix.t = p.mix; link.t = p.link;
+        T.t = p.thresholdDb + kThOffset; R.t = std::max (0.001, p.rangeDb); mk.t = p.makeupDb; mix.t = p.mix; link.t = p.link;
         hp.t = p.hpHz; in.t = p.in; clip.t = p.clip;
         n.k = p.ratio - 1;
-        n.knee = p.ratio < 3 ? 2.2 : (p.ratio < 7 ? 1.4 : 0.7);
+        n.knee = p.ratio < 3 ? 1.26 : (p.ratio < 7 ? 0.8 : 0.4);   // coude mesure sur The Glue (Klone, dec. 2026)
         // la retroaction accelere l'attaque : constante RC = 4 x la valeur gravee -> 63 % a l'heure en 4:1
         lnA.t = std::log (1000.0 / (fs * p.attackMs * 4.0));
         if (p.releaseS > 0)
@@ -142,15 +148,17 @@ struct Engine
         const double src[2] { p.ext ? eL : x[0], p.ext ? eR : x[1] };
         for (int i = 0; i < 2; ++i)                          // coupe-bas 1er ordre (TPT), exact a toute frequence
         { const double v = (src[i] - hx[i]) * a, lp = v + hx[i]; hx[i] = lp + v; s[i] = f > 0.5 ? src[i] - lp : src[i]; det[i] = std::abs (s[i]); }
-        const double m = std::max (det[0], det[1]), lk = link.next (sm), th = T.next (sm), rg = R.next (sm);
-        const double on = in.next (sm), mx = mix.next (sm), mu = mk.next (sm), cl = clip.next (sm);
+        const double m = std::max (det[0], det[1]), lk = link.next (sm), th = T.next (smK), rg = R.next (sm);
+        const double on = in.next (sm), mx = mix.next (sm), mu = mk.next (smK), cl = clip.next (sm);
         double big = 0;
         for (int i = 0; i < 2; ++i)
         {
             const double xDb = 8.685889638065035 * std::log (det[i] + lk * (m - det[i]) + 1.0e-10);
             const double c = cell[i].step (xDb, th, rg, n);
             big = std::max (big, c);
-            const double wet = x[i] * dbToLin (on * (mu - c));   // COMP coupe : 0 dB de reduction et de MAKEUP
+            const double x2 = x[i] * x[i]; sq[i] += sqA * (x2 - sq[i]);
+            const double vca = x[i] + kVcaH2 * on * c * (x2 - sq[i]);   // VCA : H2 qui grandit avec la reduction
+            const double wet = vca * dbToLin (on * (mu - c));   // COMP coupe : 0 dB de reduction et de MAKEUP
             double y = x[i] + mx * (wet - x[i]);
             outPeak = std::max (outPeak, std::abs (y));
             if (cl > 1.0e-4) { const double q = peakClip (y); clipAmount = std::max (clipAmount, std::abs (y - q)); y += cl * (q - y); }
@@ -211,7 +219,7 @@ struct Processor
         fs = rate; stages = stagesFor (rate, mult); latency = 0;
         for (int i = 0; i < stages; ++i)
         {
-            i == 0 ? hb[i].design (63, 8.9, 2) : hb[i].design (i == 1 ? 15 : 11, 8.9, 1 << (i + 1));
+            i == 0 ? hb[i].design (51, 7.4, 2) : hb[i].design (i == 1 ? 13 : 11, 8.9, 1 << (i + 1));   // 4X : 58 echantillons, comme The Glue
             latency += (2 * hb[i].half + hb[i].pad) >> (i + 1);
             for (auto& l : u[i]) l.init (hb[i].half + 1);
             for (auto& l : d[i]) l.init (2 * hb[i].half + 1 + hb[i].pad);
