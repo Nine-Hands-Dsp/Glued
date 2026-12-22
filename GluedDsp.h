@@ -21,16 +21,29 @@ constexpr double kPi = 3.14159265358979323846;
 inline double dbToLin (double d) noexcept { return std::exp (d * 0.11512925464970229); }
 
 // Le seuil effectif de The Glue est 0,75 dB au-dessus de la valeur affichee (mesure Klone, sinus en crete)
-constexpr double kThOffset = 0.75;
+constexpr double kThOffset = 0.63;
 // VCA : harmonique 2 proportionnelle a la reduction (par dB de reduction, pleine echelle)
 constexpr double kVcaH2 = 0.00201;
+
+// Constantes de temps internes par cran, recalees sur The Glue (mesure Klone : marche -30 / -6 / -30 dBFS, 63 % du chemin)
+constexpr double kAttNom[] { 0.01, 0.1, 0.3, 1, 3, 10, 30 };
+inline double kAttRaw[] { 0.01, 0.15, 0.6967, 1.2231, 2.0167, 4.5210, 14.7757 };
+constexpr double kRelNom[] { 0.1, 0.2, 0.4, 0.6, 0.8, 1.2 };
+inline double kRelRaw[] { 0.0803, 0.1232, 0.1584, 0.2273, 0.3055, 0.4036 };
+inline double kAutoFast = 0.181;
+inline double tableMap (double v, const double* nom, const double* raw, int n)
+{   if (v <= nom[0]) return raw[0] * v / nom[0]; for (int i = 1; i < n; ++i) if (v <= nom[i]) { const double f = std::log (v / nom[i - 1]) / std::log (nom[i] / nom[i - 1]); return std::exp (std::log (raw[i - 1]) + f * (std::log (raw[i]) - std::log (raw[i - 1]))); }
+    return raw[n - 1] * v / nom[n - 1]; }
+inline double attackRaw (double ms) { return tableMap (ms, kAttNom, kAttRaw, 7); }
+inline double releaseRaw (double s) { return tableMap (s, kRelNom, kRelRaw, 6); }
 
 struct Params
 {
     double thresholdDb = -20, rangeDb = 82, makeupDb = 0, attackMs = 10;
     double releaseS = 0.4;                       // valeur gravee ; <= 0 : AUTO
+    bool rawTimes = false; double autoFast = 0.09;   // reglage : constantes brutes (ajustement sur The Glue)
     double ratio = 4, mix = 1, hpHz = 0, link = 1;
-    bool in = true, clip = false, ext = false;
+    bool in = true, clip = false, ext = false, dcBlock = false;   // dcBlock : anti-continu 2 Hz (DC Block de The Glue, coupe par defaut)
 };
 
 // Course du potard MIX : fine aux extremites, plus rapide au centre (position 0..1 -> dosage 0..1)
@@ -125,23 +138,23 @@ struct Engine
         p = q;
         T.t = p.thresholdDb + kThOffset; R.t = std::max (0.001, p.rangeDb); mk.t = p.makeupDb; mix.t = p.mix; link.t = p.link;
         hp.t = p.hpHz; in.t = p.in; clip.t = p.clip;
-        n.k = p.ratio - 1;
+        n.k = (p.ratio - 1) * 1.02;   // pente mesuree sur The Glue (Klone)
         n.knee = p.ratio < 3 ? 1.26 : (p.ratio < 7 ? 0.8 : 0.4);   // coude mesure sur The Glue (Klone, dec. 2026)
         // la retroaction accelere l'attaque : constante RC = 4 x la valeur gravee -> 63 % a l'heure en 4:1
-        lnA.t = std::log (1000.0 / (fs * p.attackMs * 4.0));
+        lnA.t = std::log (1000.0 / (fs * (p.rawTimes ? p.attackMs : attackRaw (p.attackMs)) * 4.0));
         if (p.releaseS > 0)
         {
-            const double r = std::abs (p.releaseS - 0.2) < 1e-6 ? 0.25 : p.releaseS;   // cran 0,2 : duree reelle entre 0,2 et 0,3 s
+            const double r = p.rawTimes ? p.releaseS : releaseRaw (p.releaseS);
             n.d1 = std::exp (-1 / (fs * r)); n.d2 = n.d1; n.share2 = 0;
         }
-        else { n.d1 = std::exp (-1 / (fs * 0.09)); n.d2 = std::exp (-1 / (fs * 5.0)); n.share2 = 1 / 15.5; }
+        else { n.d1 = std::exp (-1 / (fs * (p.rawTimes ? p.autoFast : kAutoFast))); n.d2 = std::exp (-1 / (fs * 5.0)); n.share2 = 1 / 15.5; }
     }
 
     void process (double& l, double& r, double eL, double eR) noexcept
     {
         double x[2] { l, r }, s[2], det[2];
         for (int i = 0; i < 2; ++i)                          // anti-continu 2 Hz, commun au sec et au traite
-        { const double y = x[i] - dx[i] + dcA * dy[i]; dx[i] = x[i]; dy[i] = y; x[i] = y; }
+        { const double y = x[i] - dx[i] + dcA * dy[i]; dx[i] = x[i]; dy[i] = y; if (p.dcBlock) x[i] = y; }
         if (std::abs (lnA.t - lnA.y) > 1.0e-5) n.hA = std::exp (lnA.next (sm));
         const double f = hp.next (sm);
         const double g = std::tan (kPi * std::min (f, fs * 0.45) / fs), a = g / (1 + g);

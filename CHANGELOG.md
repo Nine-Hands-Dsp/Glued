@@ -1,5 +1,11 @@
 # Changelog Glued
 
+## 1.2.0 (22 déc. 2026)
+- Attack et Release recalés cran par cran sur The Glue, mesurés avec Klone. Le relâchement était 2 à 2,5 fois trop lent (Release 0,6 s : retour en 220 ms au lieu de 513 ms) et les attaques longues 2 fois trop lentes. Les 7 crans d'Attack, les 6 crans de Release et le mode Auto tombent maintenant à la milliseconde près.
+- Courbe de compression réajustée avec ces nouveaux temps : moins de 0,11 dB d'écart avec The Glue sur toute la course du Threshold.
+- Nouveau réglage DC Block (menu Settings), coupé par défaut comme sur The Glue. Le filtre anti-continu de 2 Hz, toujours actif avant, retirait l'infra-grave : sur une DI de guitare, l'écart avec The Glue passe de -18,8 à -46,5 dB au repos, et de -12,3 à -33,4 dB en compression.
+- Release par défaut sur 0,6 s, comme The Glue.
+
 ## 1.1.0 (22 déc. 2026)
 - Courbe de compression recalée sur The Glue d'après la comparaison Klone : coude plus net (2:1, 4:1 et 10:1), seuil effectif relevé de 0,75 dB. Glued ne compresse plus trop tôt ni trop fort : moins de 0,1 dB d'écart sur toute la course du Threshold.
 - Couleur de VCA : une harmonique 2 apparaît avec la réduction de gain et grandit avec elle, comme sur The Glue (rien sans compression).

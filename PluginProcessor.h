@@ -78,7 +78,7 @@ private:
     std::atomic<bool>  pendingSet[kMaxParams];
     std::atomic<int>   ccMin[128], ccMax[128];
 
-    std::atomic<float> *pPower, *pTh, *pRange, *pMk, *pAtt, *pRel, *pRatio, *pMix, *pHp, *pLink, *pIn, *pClip, *pExt, *pOs;
+    std::atomic<float> *pPower, *pTh, *pRange, *pMk, *pAtt, *pRel, *pRatio, *pMix, *pHp, *pLink, *pIn, *pClip, *pExt, *pDc, *pOs;
 
     double sr = 48000.0;
     static constexpr int kNumOs = 5;                         // Off, 2X, 4X, 8X, 16X : tous prêts, aucune allocation à la bascule

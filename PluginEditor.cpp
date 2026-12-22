@@ -425,6 +425,7 @@ PopupMenu GluedEditor::buildContextMenu()
     settings.addItem (100, "Compressor in", true, proc.raw ("in") > 0.5f);
     settings.addItem (101, "Peak clip", true, proc.raw ("clip") > 0.5f);
     settings.addItem (102, "External sidechain (inputs 3/4)", true, proc.raw ("ext") > 0.5f);
+    settings.addItem (103, "DC block", true, proc.raw ("dcblock") > 0.5f);
     m.addSubMenu ("Settings", settings);
     m.addSeparator();
     midi.addSectionHeader ("MIDI LEARN");
@@ -457,6 +458,7 @@ void GluedEditor::handleMainMenu (int r)
     else if (r == 100) toggleParam ("in");
     else if (r == 101) toggleParam ("clip");
     else if (r == 102) toggleParam ("ext");
+    else if (r == 103) toggleParam ("dcblock");
     else if (r == 110 || r == 111)
     {
         if (proc.abSlot != r - 110) { proc.switchAB(); lastSerial = -1; timerCallback(); }
