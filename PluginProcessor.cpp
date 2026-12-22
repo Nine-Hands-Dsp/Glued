@@ -26,7 +26,7 @@ AudioProcessorValueTreeState::ParameterLayout GluedProcessor::createLayout()
     l.add (std::make_unique<F> (ParameterID { "makeup", 1 }, "Makeup", NormalisableRange<float> (0.0f, 40.0f), 0.0f,
         A().withStringFromValueFunction ([] (float v, int) { return "+" + String (v, 1) + " dB"; }).withValueFromStringFunction (num)));
     l.add (std::make_unique<Ch> (ParameterID { "attack", 1 }, "Attack", StringArray { "0.01 ms", "0.1 ms", "0.3 ms", "1 ms", "3 ms", "10 ms", "30 ms" }, 3));
-    l.add (std::make_unique<Ch> (ParameterID { "release", 1 }, "Release", StringArray { "0.1 s", "0.2 s", "0.4 s", "0.6 s", "0.8 s", "1.2 s", "Auto" }, 2));
+    l.add (std::make_unique<Ch> (ParameterID { "release", 1 }, "Release", StringArray { "0.1 s", "0.2 s", "0.4 s", "0.6 s", "0.8 s", "1.2 s", "Auto" }, 3));
     l.add (std::make_unique<Ch> (ParameterID { "ratio", 1 }, "Ratio", StringArray { "2:1", "4:1", "10:1" }, 1));
     // MIX : course fine aux extrémités (glued::mixFromKnob), inverse par dichotomie
     l.add (std::make_unique<F> (ParameterID { "mix", 1 }, "Mix",
@@ -41,6 +41,7 @@ AudioProcessorValueTreeState::ParameterLayout GluedProcessor::createLayout()
     l.add (std::make_unique<B> (ParameterID { "in", 1 }, "Compressor In", true, onOff));
     l.add (std::make_unique<B> (ParameterID { "clip", 1 }, "Peak Clip", false, onOff));
     l.add (std::make_unique<B> (ParameterID { "ext", 1 }, "External Sidechain", false, onOff));
+    l.add (std::make_unique<B> (ParameterID { "dcblock", 1 }, "DC Block", false, onOff));
     l.add (std::make_unique<Ch> (ParameterID { "os", 1 }, "Oversampling", StringArray { "Off", "2X", "4X", "8X", "16X" }, 2));
     return l;
 }
@@ -54,7 +55,7 @@ GluedProcessor::GluedProcessor()
 {
     auto p = [this] (const char* id) { return apvts.getRawParameterValue (id); };
     pPower = p ("power"); pTh = p ("threshold"); pRange = p ("range"); pMk = p ("makeup"); pAtt = p ("attack"); pRel = p ("release"); pRatio = p ("ratio");
-    pMix = p ("mix"); pHp = p ("hp"); pLink = p ("link"); pIn = p ("in"); pClip = p ("clip"); pExt = p ("ext"); pOs = p ("os");
+    pMix = p ("mix"); pHp = p ("hp"); pLink = p ("link"); pIn = p ("in"); pClip = p ("clip"); pExt = p ("ext"); pDc = p ("dcblock"); pOs = p ("os");
     for (int i = 0; i < 128; ++i) { ccMap[i] = -1; ccMin[i] = 127; ccMax[i] = 0; }
     for (int i = 0; i < kMaxParams; ++i) { pendingValue[i] = 0.0f; pendingSet[i] = false; }
     for (auto& x : osLatency) x = 0;
@@ -79,7 +80,7 @@ glued::Params GluedProcessor::readParams() const
     q.rangeDb = pRange->load() >= 79.9f ? 82.0 : (double) pRange->load();
     q.hpHz = pHp->load() <= 20.5f ? 0.0 : (double) pHp->load();
     q.attackMs = kAttack[jlimit (0, 6, (int) pAtt->load())]; q.releaseS = kRelease[jlimit (0, 6, (int) pRel->load())]; q.ratio = kRatio[jlimit (0, 2, (int) pRatio->load())];
-    q.in = pIn->load() > 0.5f; q.clip = pClip->load() > 0.5f; q.ext = pExt->load() > 0.5f;
+    q.in = pIn->load() > 0.5f; q.clip = pClip->load() > 0.5f; q.ext = pExt->load() > 0.5f; q.dcBlock = pDc->load() > 0.5f;
     return q;
 }
 

@@ -1,5 +1,11 @@
 # Changelog Glued
 
+## 1.2.0 (22 déc. 2026)
+- Attack et Release : relâchement 2 à 2,5 fois plus rapide, attaques longues 2 fois plus rapides ; les 7 crans d'Attack, les 6 crans de Release et le mode Auto sont plus justes.
+- Courbe de compression réajustée avec ces nouveaux temps.
+- Nouveau réglage DC Block (menu Settings), coupé par défaut : l'infra-grave n'est plus retiré.
+- Release par défaut sur 0,6 s.
+
 ## 1.1.0 (22 déc. 2026)
 - Courbe de compression : coude plus net (2:1, 4:1 et 10:1), Glued ne compresse plus trop tôt ni trop fort.
 - Couleur de VCA : une harmonique 2 apparaît avec la réduction de gain et grandit avec elle (rien sans compression).
