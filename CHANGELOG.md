@@ -1,5 +1,8 @@
 # Changelog Glued
 
+## 1.2.4 (23 déc. 2026)
+- Range recalé sur The Glue (mesure Klone) : aux petites valeurs, Glued limitait la réduction trop tôt (Range 2 dB : 1,9 dB au lieu de 1,1). Le plafond réel suit maintenant celui de The Glue (valeur affichée - 0,8 dB, plafond plus franc) : écart de 0,1 dB au plus de 2 à 82 dB, attaque et relâchement inchangés aux grandes valeurs.
+
 ## 1.2.3 (22 déc. 2026)
 - Distorsion sous compression recalée sur The Glue (mesure Klone) : avec les temps d'attaque et de relâchement justes, la distorsion de The Glue vient toute de l'ondulation du gain. L'harmonique 2 ajoutée en 1.1.0 la rendait 2 à 5 dB trop forte : elle est retirée. Écart avec The Glue maintenant de 0,3 dB au plus, sur toute la course du Threshold et tous les crans de Release.
 

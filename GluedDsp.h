@@ -26,6 +26,7 @@ inline double kThOffsetR[3] { -9.10, 0.63, 3.69 };   // 2:1, 4:1, 10:1 : sur The
 // VCA : harmonique 2 proportionnelle a la reduction (par dB de reduction, pleine echelle)
 constexpr double kVcaH2 = 0.00201;
 inline double kVcaH2Scale = 0.0;   // 1.2.3 : retiree. Avec les temps recales, la distorsion de The Glue vient toute de l'ondulation du gain (Klone)
+inline double kRangeOff = 0.8, kRangeExp = 6.0, kRangeLeak = 0.0;   // fuite testee : 0 reste le meilleur   // Range : plafond reel = valeur affichee - 0,8 dB, plafond franc (mesure Klone sur The Glue)
 
 // Constantes de temps internes par cran, recalees sur The Glue (mesure Klone : marche -30 / -6 / -30 dBFS, 63 % du chemin)
 constexpr double kAttNom[] { 0.01, 0.1, 0.3, 1, 3, 10, 30 };
@@ -38,6 +39,9 @@ inline double tableMap (double v, const double* nom, const double* raw, int n)
     return raw[n - 1] * v / nom[n - 1]; }
 inline double attackRaw (double ms) { return tableMap (ms, kAttNom, kAttRaw, 7); }
 inline double releaseRaw (double s) { return tableMap (s, kRelNom, kRelRaw, 6); }
+
+// Range reel : sur The Glue, la reduction plafonne environ 1 dB sous la valeur affichee (mesure Klone)
+inline double rangeEff (double r) { return r >= 2 * kRangeOff ? r - kRangeOff : r * 0.5; }
 
 struct Params
 {
@@ -71,8 +75,8 @@ struct Cell
     static double ceiling (double v, double R, double& dv) noexcept
     {
         if (v <= 0) { dv = 1; return 0; }
-        const double q = v / R, q4 = q * q * q * q, s = 1.0 / std::sqrt (std::sqrt (1.0 + q4));
-        dv = s / (1.0 + q4); return v * s;
+        const double q4 = std::pow (v / R, kRangeExp), s = std::pow (1.0 + q4, -1.0 / kRangeExp), d0 = s / (1.0 + q4);
+        dv = d0 + kRangeLeak * (1.0 - d0); return v * s + kRangeLeak * (v - v * s);   // fuite : la reduction monte encore un peu au-dela du plafond
     }
     // Boucle de retroaction resolue sans retard : c = c0 + hA * (plafond (k * coude (x - c - T)) - c)
     double step (double xDb, double T, double R, const K& n) noexcept
@@ -138,7 +142,7 @@ struct Engine
     void set (const Params& q)
     {
         p = q;
-        T.t = p.thresholdDb + (p.thOff < 1e8 ? p.thOff : kThOffsetR[p.ratio < 3 ? 0 : (p.ratio < 7 ? 1 : 2)]); R.t = std::max (0.001, p.rangeDb); mk.t = p.makeupDb; mix.t = p.mix; link.t = p.link;
+        T.t = p.thresholdDb + (p.thOff < 1e8 ? p.thOff : kThOffsetR[p.ratio < 3 ? 0 : (p.ratio < 7 ? 1 : 2)]); R.t = std::max (0.001, rangeEff (p.rangeDb)); mk.t = p.makeupDb; mix.t = p.mix; link.t = p.link;
         hp.t = p.hpHz; in.t = p.in; clip.t = p.clip;
         n.k = (p.ratio - 1) * 1.02;   // pente mesuree sur The Glue (Klone)
         n.knee = p.ratio < 3 ? 1.26 : (p.ratio < 7 ? 0.8 : 0.4);   // coude mesure sur The Glue (Klone, dec. 2026)
