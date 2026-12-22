@@ -19,7 +19,8 @@ constexpr double kPi = 3.14159265358979323846;
 inline double dbToLin (double d) noexcept { return std::exp (d * 0.11512925464970229); }
 
 // Le seuil effectif est 0,75 dB au-dessus de la valeur affichee
-constexpr double kThOffset = 0.63;
+constexpr double kThOffset = 0.63;   // 4:1
+inline double kThOffsetR[3] { -9.10, 0.63, 3.69 };   // 2:1, 4:1, 10:1 : , le seuil reel depend du ratio
 // VCA : harmonique 2 proportionnelle a la reduction (par dB de reduction, pleine echelle)
 constexpr double kVcaH2 = 0.00201;
 
@@ -39,7 +40,7 @@ struct Params
 {
     double thresholdDb = -20, rangeDb = 82, makeupDb = 0, attackMs = 10;
     double releaseS = 0.4;                       // valeur gravee ; <= 0 : AUTO
-    bool rawTimes = false; double autoFast = 0.09;   // reglage : constantes brutes
+    bool rawTimes = false; double autoFast = 0.09; double thOff = 1e9;   // thOff : decalage de seuil impose (ajustement) // reglage : constantes brutes
     double ratio = 4, mix = 1, hpHz = 0, link = 1;
     bool in = true, clip = false, ext = false, dcBlock = false;   // dcBlock : anti-continu 2 Hz
 };
@@ -134,7 +135,7 @@ struct Engine
     void set (const Params& q)
     {
         p = q;
-        T.t = p.thresholdDb + kThOffset; R.t = std::max (0.001, p.rangeDb); mk.t = p.makeupDb; mix.t = p.mix; link.t = p.link;
+        T.t = p.thresholdDb + (p.thOff < 1e8 ? p.thOff : kThOffsetR[p.ratio < 3 ? 0 : (p.ratio < 7 ? 1 : 2)]); R.t = std::max (0.001, p.rangeDb); mk.t = p.makeupDb; mix.t = p.mix; link.t = p.link;
         hp.t = p.hpHz; in.t = p.in; clip.t = p.clip;
         n.k = (p.ratio - 1) * 1.02;   // pente
         n.knee = p.ratio < 3 ? 1.26 : (p.ratio < 7 ? 0.8 : 0.4);   // coude, dec. 2026)

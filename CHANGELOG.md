@@ -1,5 +1,8 @@
 # Changelog Glued
 
+## 1.2.1 (22 déc. 2026)
+- Ratio : le seuil réel dépend maintenant du ratio ; les presets en 2:1 compressent nettement plus qu'avant.
+
 ## 1.2.0 (22 déc. 2026)
 - Attack et Release : relâchement 2 à 2,5 fois plus rapide, attaques longues 2 fois plus rapides ; les 7 crans d'Attack, les 6 crans de Release et le mode Auto sont plus justes.
 - Courbe de compression réajustée avec ces nouveaux temps.
