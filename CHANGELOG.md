@@ -1,5 +1,9 @@
 # Changelog Glued
 
+## 1.2.6 (23 déc. 2026)
+- Attack : compression moins forte avec les attaques lentes sur un son tenu, et chaque cran d'Attack est plus juste.
+- Pente et Range réajustés en conséquence : Threshold à 0,15 dB près sur toute la course, Release inchangé.
+
 ## 1.2.5 (23 déc. 2026)
 - Coude du compresseur : la compression ne commence plus avant le seuil, puis entre progressivement.
 - Relâchement plus juste aux petites valeurs de Range (5 à 16 dB).
