@@ -26,15 +26,17 @@ inline double kThOffsetR[3] { -9.10, 0.63, 3.69 };   // 2:1, 4:1, 10:1 : sur The
 // VCA : harmonique 2 proportionnelle a la reduction (par dB de reduction, pleine echelle)
 constexpr double kVcaH2 = 0.00201;
 inline double kVcaH2Scale = 0.0;   // 1.2.3 : retiree. Avec les temps recales, la distorsion de The Glue vient toute de l'ondulation du gain (Klone)
-inline double kRangeOff = 0.8, kRangeExp = 5.0, kRangeLeak = 0.0;   // Range : plafond reel = valeur affichee - 0,8 dB (mesure Klone sur The Glue)
+inline double kRangeOff = 0.8, kRangeExp = 6.5, kRangeLeak = 0.0;   // Range : plafond reel = valeur affichee - 0,8 dB (mesure Klone sur The Glue)
 // 1.2.5 : coude quadratique (rien sous le debut du coude, comme The Glue) ; largeur et decalage de seuil par ratio 2:1 / 4:1 / 10:1 (mesures Klone)
-inline bool kKneeQuad = true; inline double kKneeK = 1.005;
+inline bool kKneeQuad = true; inline double kKneeK = 1.025;
 inline double kQW[3] { 6.7, 4.25, 2.1 }, kQO[3] { -9.327, 0.5, 3.601 };
+// 1.2.6 : courant de charge qui grandit avec le depassement (x (1 + depassement / 30 dB)) : sur un son tenu, attaque lente = moins de reduction, comme The Glue (Klone)
+inline double kChargeSat = -30.0, kAttMul = 1.0;
 inline double kOutOff = 0.0, kOutExp = 6.0;   // plafond de sortie distinct de la charge : essaye, moins fidele (0 = coupe)
 
 // Constantes de temps internes par cran, recalees sur The Glue (mesure Klone : marche -30 / -6 / -30 dBFS, 63 % du chemin)
 constexpr double kAttNom[] { 0.01, 0.1, 0.3, 1, 3, 10, 30 };
-inline double kAttRaw[] { 0.01, 0.15, 0.6967, 1.2231, 2.0167, 4.5210, 14.7757 };
+inline double kAttRaw[] { 0.40, 0.51, 0.843, 1.8216, 4.2976, 11.709, 38.269 };   // 1.2.6 : recale avec la charge acceleree (Klone : temps ET niveau sur son tenu)
 constexpr double kRelNom[] { 0.1, 0.2, 0.4, 0.6, 0.8, 1.2 };
 inline double kRelRaw[] { 0.0803, 0.1232, 0.1584, 0.2273, 0.3055, 0.4036 };
 inline double kAutoFast = 0.181;
@@ -109,9 +111,12 @@ struct Cell
             else { const double e = std::exp (u); sp = std::log1p (e); sg = e / (1 + e); }
             double dv; const double tgt = ceiling (n.k * n.knee * sp, R, dv);
             if (i == 0 && tgt <= c0) { double d2; return outCap (c0, Ro, d2); }             // diode bloquee : decharge seule
-            const double f = c - c0 - n.hA * (tgt - c);
+            const double e = tgt - c, ep = std::max (0.0, e);
+            const double w = kChargeSat > 0 ? 1.0 / (1.0 + ep / kChargeSat) : (kChargeSat < 0 ? 1.0 - ep / kChargeSat : 1.0);
+            const double dw = kChargeSat > 0 ? w * w : (kChargeSat < 0 ? 1.0 - 2.0 * ep / kChargeSat : 1.0);   // derivee de e * w
+            const double f = c - c0 - n.hA * e * w;
             if (f > 0) hi = c; else lo = c;
-            double nx = c - f / (1 + n.hA * (1 + dv * n.k * sg * dg));
+            double nx = c - f / (1 + n.hA * dw * (1 + dv * n.k * sg * dg));
             if (std::abs (nx - c) < 1.0e-9) break;           // deja a l'equilibre : surtout aucun saut
             if (nx < lo || nx > hi) nx = 0.5 * (lo + hi);
             c = nx;
@@ -163,7 +168,7 @@ struct Engine
         n.k = (p.ratio - 1) * kKneeK;   // pente mesuree sur The Glue (Klone)
         { const int ri = p.ratio < 3 ? 0 : (p.ratio < 7 ? 1 : 2); n.knee = kKneeQuad ? kQW[ri] : (p.ratio < 3 ? 1.26 : (p.ratio < 7 ? 0.8 : 0.4)); }   // coude mesure sur The Glue (Klone, dec. 2026)
         // la retroaction accelere l'attaque : constante RC = 4 x la valeur gravee -> 63 % a l'heure en 4:1
-        lnA.t = std::log (1000.0 / (fs * (p.rawTimes ? p.attackMs : attackRaw (p.attackMs)) * 4.0));
+        lnA.t = std::log (1000.0 / (fs * (p.rawTimes ? p.attackMs : attackRaw (p.attackMs)) * kAttMul * 4.0));
         if (p.releaseS > 0)
         {
             const double r = p.rawTimes ? p.releaseS : releaseRaw (p.releaseS);
