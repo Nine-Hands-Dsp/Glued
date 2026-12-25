@@ -1,5 +1,13 @@
 # Changelog Glued
 
+## 1.2.7 (25 déc. 2026)
+- Barre de presets : les flèches ◀ ▶ restent toujours affichées, même pendant un réglage, et un clic agit aussi à ce moment-là.
+- Le menu des presets s'ouvre centré sur la barre.
+- L'écran des presets n'est plus jamais vide.
+- Taille par défaut de la fenêtre : elle est gardée dans tous les cas (projet rouvert, chaîne ou preset rappelé), et les fenêtres déjà ouvertes la suivent.
+- Les presets enregistrés apparaissent maintenant dans la fenêtre de chargement, y compris ceux enregistrés avant.
+- Menus communs avec une majuscule à chaque mot.
+
 ## 1.2.6 (23 déc. 2026)
 - Attack : compression moins forte avec les attaques lentes sur un son tenu, et chaque cran d'Attack est plus juste.
 - Pente et Range réajustés en conséquence : Threshold à 0,15 dB près sur toute la course, Release inchangé.

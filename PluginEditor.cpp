@@ -52,9 +52,7 @@ GluedEditor::GluedEditor (GluedProcessor& p) : AudioProcessorEditor (p), proc (p
     powerLed = proc.raw ("power") > 0.5f ? 1.0f : 0.0f;
     lastSerial = proc.presetSerial.load();
     setResizable (true, true);
-    const int idx = proc.uiSizeIdx.load();
-    appliedDefaultIdx = readDefaultSizeIdx();
-    setScaleIndex (idx < 0 ? appliedDefaultIdx : idx);
+    setScaleIndex (nhsize::openIndex ("Glued", proc.uiSizeIdx.load(), 3));   // taille de l'instance, sinon taille par défaut choisie
     startTimerHz (30);
 }
 GluedEditor::~GluedEditor() { stopTimer(); PopupMenu::dismissAllActiveMenus(); hostLock.detach(); }
@@ -71,34 +69,19 @@ void GluedEditor::applySize (float scale)
     setSize ((int) std::round (kRefW * scale), (int) std::round (kRefH * scale));
 }
 
+int GluedEditor::scaleWidth (int idx)
+{
+    static const float k[3] = { 0.6f, 0.75f, 1.0f };
+    return (int) std::round (kRefW * k[jlimit (0, 2, idx)]);
+}
+
 void GluedEditor::setScaleIndex (int idx)
 {
     static const float scales[3] = { 0.6f, 0.75f, 1.0f };
     applySize (scales[jlimit (0, 2, idx)]);
 }
 
-static File glSettingsFile()
-{
-    return File::getSpecialLocation (File::userApplicationDataDirectory)
-               .getChildFile ("Nine Hands DSP").getChildFile ("Glued").getChildFile ("settings.xml");
-}
 
-int GluedEditor::readDefaultSizeIdx()
-{
-    if (auto xml = parseXML (glSettingsFile()))
-        return jlimit (0, 2, xml->getIntAttribute ("defaultSize", 0));
-    return 0;
-}
-
-void GluedEditor::writeDefaultSizeIdx (int idx)
-{
-    const auto f = glSettingsFile();
-    std::unique_ptr<XmlElement> xml (parseXML (f));
-    if (xml == nullptr) xml = std::make_unique<XmlElement> ("GluedSettings");
-    xml->setAttribute ("defaultSize", jlimit (0, 2, idx));
-    f.getParentDirectory().createDirectory();
-    xml->writeTo (f);
-}
 
 void GluedEditor::resized()
 {
@@ -150,14 +133,13 @@ void GluedEditor::paintScreen (Graphics& g)
     Graphics::ScopedSaveState ss (g);                           // preset OU ligne d'état, jamais les deux
     const auto r = screen();
     const float s = sc();
-    const bool st = nowS() - statusTime < 2.5;
+    const bool st = nowS() - statusTime < 2.5 && status.isNotEmpty();
     const String text = st ? status : proc.presetName + (proc.presetDirty.load() ? " *" : "");
     drawnScreenText = text;
     g.setColour (st ? cAccent : cInk);
     g.setFont (Font (FontOptions (orbMed).withHeight (40.0f * s)));
     g.drawFittedText (text, r.reduced (95.0f * s, 0.0f).toNearestInt(), Justification::centred, 1, 0.6f);
-    if (st) return;
-    for (int side = 0; side < 2; ++side)
+    for (int side = 0; side < 2; ++side)                        // flèches toujours affichées
     {
         const auto z = side == 0 ? screenPrev() : screenNext();
         const float k = side == 0 ? -1.0f : 1.0f, cx = z.getCentreX(), cy = z.getCentreY();
@@ -303,8 +285,8 @@ void GluedEditor::mouseDown (const MouseEvent& e)
     }
     if (screen().contains (p))
     {
-        if (nowS() - statusTime < 2.5) { statusTime = -10.0; askRepaint (screen().expanded (4).toNearestInt()); }
-        else if (screenPrev().contains (p)) prevNextPreset (-1);
+        statusTime = -10.0; askRepaint (screen().expanded (4).toNearestInt());       // la ligne d'état ne bloque pas les clics
+        if (screenPrev().contains (p)) prevNextPreset (-1);
         else if (screenNext().contains (p)) prevNextPreset (1);
         else showPresetMenu();
         return;
@@ -320,9 +302,9 @@ void GluedEditor::showPresetMenu()
     const auto& fp = GluedProcessor::factoryPresets();
     for (int i = 0; i < (int) fp.size(); ++i) m.addItem (i + 1, fp[(size_t) i].name, true, proc.currentPreset.load() == i && ! proc.presetDirty.load());
     m.addSeparator();
-    m.addItem (900, "Save preset...");
-    m.addItem (901, "Load preset...");
-    m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (screen().toNearestInt())), [safe = SafePointer<GluedEditor> (this)] (int r)
+    m.addItem (900, "Save Preset...");
+    m.addItem (901, "Load Preset...");
+    m.showMenuAsync (NineHandsWindow::centredOn (m, menuLnf, localAreaToGlobal (screen().toNearestInt())), [safe = SafePointer<GluedEditor> (this)] (int r)
     {
         if (safe == nullptr) return;
         if (r >= 1 && r < 900) safe->proc.loadFactoryPreset (r - 1);
@@ -355,7 +337,7 @@ void GluedEditor::savePreset()
     {
         auto f = fc.getResult();
         if (f == File()) return;
-        f = f.withFileExtension ("premix");
+        f = NineHandsSettings::withExtension (f, "glued");
         if (auto xml = proc.savePresetTree().createXml()) xml->writeTo (f);
         proc.presetName = f.getFileNameWithoutExtension();
         proc.presetDirty = false; proc.currentPreset = -1;
@@ -365,7 +347,7 @@ void GluedEditor::savePreset()
 
 void GluedEditor::loadPreset()
 {
-    chooser = std::make_unique<FileChooser> ("Load Glued preset", presetFolder(), "*.glued");
+    chooser = std::make_unique<FileChooser> ("Load Glued preset", presetFolder(), "*.glued;*.premix");
     chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
     {
         const auto f = fc.getResult();
@@ -385,10 +367,10 @@ void GluedEditor::showParamMidiMenu (RangedAudioParameter* p)
     const int cc = proc.ccForParam (pi);
     const String name = p->getName (40);
     PopupMenu m; m.setLookAndFeel (&menuLnf);
-    NhMenu::addHeader (m, fonts, NhMenu::icoMidi, cAccent, name, cc >= 0 ? "MIDI: CC " + String (cc) : String ("MIDI: not assigned"));
+    NhMenu::addHeader (m, fonts, NhMenu::icoMidi, cAccent, name, cc >= 0 ? "MIDI: CC " + String (cc) : String ("MIDI: Not Assigned"));
     m.addItem (1, "MIDI Learn: " + name, true, proc.learnParam.load() == pi);
     m.addItem (2, "Clear MIDI: " + name, cc >= 0);
-    m.addItem (3, "Cancel MIDI learn", proc.learnParam.load() >= 0);
+    m.addItem (3, "Cancel MIDI Learn", proc.learnParam.load() >= 0);
     m.showMenuAsync (PopupMenu::Options().withMousePosition(), [safe = SafePointer<GluedEditor> (this), pi] (int r)
     {
         if (safe == nullptr) return;
@@ -405,47 +387,47 @@ static constexpr int kNumMidiIds = (int) (sizeof (kMidiIds) / sizeof (kMidiIds[0
 PopupMenu GluedEditor::buildContextMenu()
 {
     PopupMenu m; m.setLookAndFeel (&menuLnf);
-    NhMenu::addHeader (m, fonts, NhMenu::icoEq, cAccent, "Glued", "Bus compressor  v" + String (JucePlugin_VersionString));
+    NhMenu::addHeader (m, fonts, NhMenu::icoEq, cAccent, "Glued", "Bus Compressor  v" + String (JucePlugin_VersionString));
     PopupMenu fact, settings, qual, cmp, midi, size, gl, def;
     const auto& fp = GluedProcessor::factoryPresets();
     for (int i = 0; i < (int) fp.size(); ++i) fact.addItem (1 + i, fp[(size_t) i].name, true, proc.currentPreset.load() == i && ! proc.presetDirty.load());
-    m.addSubMenu ("Factory presets", fact);
-    m.addItem (90, "Load user preset...");
-    m.addItem (91, "Save user preset...");
+    m.addSubMenu ("Factory Presets", fact);
+    m.addItem (90, "Load User Preset...");
+    m.addItem (91, "Save User Preset...");
     m.addSeparator();
     cmp.addItem (110, "Settings A", true, proc.abSlot == 0);
     cmp.addItem (111, "Settings B", true, proc.abSlot == 1);
     cmp.addSeparator();
-    cmp.addItem (112, proc.abSlot == 0 ? "Copy A to B" : "Copy B to A");
+    cmp.addItem (112, proc.abSlot == 0 ? "Copy A To B" : "Copy B To A");
     m.addSubMenu ("Compare A / B", cmp);
     static const char* q[5] = { "Off", "2X", "4X  (default)", "8X", "16X" };
     for (int i = 0; i < 5; ++i) qual.addItem (120 + i, q[i], true, (int) proc.raw ("os") == i);
     settings.addSubMenu ("Oversampling", qual);
-    settings.addItem (100, "Compressor in", true, proc.raw ("in") > 0.5f);
-    settings.addItem (101, "Peak clip", true, proc.raw ("clip") > 0.5f);
-    settings.addItem (102, "External sidechain (inputs 3/4)", true, proc.raw ("ext") > 0.5f);
-    settings.addItem (103, "DC block", true, proc.raw ("dcblock") > 0.5f);
+    settings.addItem (100, "Compressor In", true, proc.raw ("in") > 0.5f);
+    settings.addItem (101, "Peak Clip", true, proc.raw ("clip") > 0.5f);
+    settings.addItem (102, "External Sidechain (Inputs 3/4)", true, proc.raw ("ext") > 0.5f);
+    settings.addItem (103, "DC Block", true, proc.raw ("dcblock") > 0.5f);
     m.addSubMenu ("Settings", settings);
     m.addSeparator();
     midi.addSectionHeader ("MIDI LEARN");
     for (int i = 0; i < kNumMidiIds; ++i)
     {
         const int pi = proc.paramIndexOf (kMidiIds[i]), cc = proc.ccForParam (pi);
-        midi.addItem (200 + i, "Learn: " + proc.getParameters()[pi]->getName (40) + (cc >= 0 ? "  (CC " + String (cc) + ")" : String ("  (not assigned)")), true, proc.learnParam.load() == pi);
+        midi.addItem (200 + i, "Learn: " + proc.getParameters()[pi]->getName (40) + (cc >= 0 ? "  (CC " + String (cc) + ")" : String ("  (Not Assigned)")), true, proc.learnParam.load() == pi);
     }
     midi.addSeparator();
-    midi.addItem (250, "Cancel MIDI learn", proc.learnParam.load() >= 0);
-    midi.addItem (251, "Clear all MIDI assignments");
+    midi.addItem (250, "Cancel MIDI Learn", proc.learnParam.load() >= 0);
+    midi.addItem (251, "Clear All MIDI Assignments");
     m.addSubMenu ("MIDI", midi);
     m.addSeparator();
     static const char* sz[3] = { "60 %", "75 %", "100 %" };
-    const int defIdx = readDefaultSizeIdx(), cur = proc.uiSizeIdx.load() < 0 ? defIdx : proc.uiSizeIdx.load();
+    const int defIdx = nhsize::defaultIndex ("Glued", 3), cur = proc.uiSizeIdx.load() < 0 ? defIdx : proc.uiSizeIdx.load();
     for (int i = 0; i < 3; ++i) { size.addItem (130 + i, sz[i], true, cur == i); def.addItem (134 + i, sz[i], true, defIdx == i); }
     size.addSeparator();
-    size.addSubMenu ("Default size (new windows)", def);
-    m.addSubMenu ("Plugin size", size);
-    for (int i = 0; i < 4; ++i) gl.addItem (140 + i, "Glow " + String ((i + 1) * 25) + " %" + (i == 3 ? "  (default)" : ""), true, proc.glowIdx.load() == i);
-    m.addSubMenu ("Glow intensity", gl);
+    size.addSubMenu ("Default Size", def);
+    m.addSubMenu ("Plugin Size", size);
+    for (int i = 0; i < 4; ++i) gl.addItem (140 + i, "Glow " + String ((i + 1) * 25) + " %" + (i == 3 ? "  (Default)" : ""), true, proc.glowIdx.load() == i);
+    m.addSubMenu ("Glow Intensity", gl);
     return m;
 }
 
@@ -469,7 +451,7 @@ void GluedEditor::handleMainMenu (int r)
     else if (r == 250) proc.learnParam = -1;
     else if (r == 251) { for (auto& x : proc.ccMap) x = -1; proc.learnParam = -1; }
     else if (r >= 130 && r < 133) { proc.uiSizeIdx = r - 130; setScaleIndex (r - 130); }
-    else if (r >= 134 && r < 137) { writeDefaultSizeIdx (r - 134); appliedDefaultIdx = r - 134; proc.uiSizeIdx = -1; setScaleIndex (appliedDefaultIdx); }
+    else if (r >= 134 && r < 137) { nhsize::setDefaultIndex ("Glued", r - 134); proc.uiSizeIdx = -1; setScaleIndex (r - 134); }
     else if (r >= 140 && r < 144) { proc.glowIdx = r - 140; showStatus ("GLOW  " + String ((r - 139) * 25) + " %"); }
     repaint();
 }
@@ -529,6 +511,7 @@ void GluedEditor::timerCallback()
 {
     const double t = nowS();
     if ((void*) getPeer() != lastPeer || t - lastRendererCheck > 1.0) { useSoftwareRenderer(); trackHostWindow(); }
+    sizeKeeper.tick (*this, getWidth(), [this] { return scaleWidth (nhsize::openIndex ("Glued", proc.uiSizeIdx.load(), 3)); }, [this] (int) { setScaleIndex (nhsize::openIndex ("Glued", proc.uiSizeIdx.load(), 3)); });
     if (pendingSince > 0.0 && t - pendingSince > 1.5 && isShowing()) { lastPeer = nullptr; useSoftwareRenderer(); repaint(); pendingSince = 0.0; }   // chien de garde
 
     const double dt = lastVuTime > 0.0 ? jlimit (0.0, 0.1, t - lastVuTime) : 1.0 / 30.0;
@@ -540,13 +523,6 @@ void GluedEditor::timerCallback()
         if (v < target) v = jmin (target, v + (float) (dt / 0.09)); else if (v > target) v = jmax (target, v - (float) (dt / 0.17));
         if (v != pressAmt[i]) { pressAmt[i] = v; askRepaint (buttonArea (i).toNearestInt().expanded (2)); }
     }
-    if (t - lastDefaultCheck > 2.0)                             // taille par défaut commune à toutes les fenêtres
-    {
-        lastDefaultCheck = t;
-        const int d = readDefaultSizeIdx();
-        if (d != appliedDefaultIdx) { appliedDefaultIdx = d; if (proc.uiSizeIdx.load() < 0) setScaleIndex (d); }
-    }
-
     auto& params = proc.getParameters();
     const int serial = proc.presetSerial.load();
     if (serial != lastSerial)                                   // preset : ni ligne d'état ni étoile
@@ -573,7 +549,7 @@ void GluedEditor::timerCallback()
     if (lp >= 0) showStatus ("MIDI LEARN  " + params[lp]->getName (40));
     const int ll = proc.lastLearnedCc.exchange (-1);
     if (ll >= 0 && proc.ccMap[ll].load() >= 0) showStatus ("CC " + String (ll) + "  " + params[proc.ccMap[ll].load()]->getName (40));
-    if ((t - statusTime < 2.5 ? status : proc.presetName + (proc.presetDirty.load() ? " *" : "")) != drawnScreenText) askRepaint (screen().expanded (4).toNearestInt());
+    if ((t - statusTime < 2.5 && status.isNotEmpty() ? status : proc.presetName + (proc.presetDirty.load() ? " *" : "")) != drawnScreenText) askRepaint (screen().expanded (4).toNearestInt());
 
     // aiguille : second ordre (99 % en 300 ms), dernière valeur gardée 165 ms sans audio puis retour à 0
     const int bc = proc.blockCount.load();

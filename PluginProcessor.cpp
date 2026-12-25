@@ -316,7 +316,6 @@ void GluedProcessor::setStateInformation (const void* data, int size)
     }
     abSlot = jlimit (0, 1, (int) t.getProperty ("abSlot", 0));
     apvts.replaceState (t);
-    uiSizeIdx = -1;                                                           // la fenêtre rouvre à la taille par défaut
     glowIdx = jlimit (0, 3, (int) t.getProperty ("glow", 3));
     currentPreset = (int) t.getProperty ("preset", 0);
     presetName = t.getProperty ("presetName", "Default").toString();

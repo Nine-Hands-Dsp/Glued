@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "NhMenu.h"
 #include "WindowMinSize.h"
+#include "NineHandsDefaultSize.h"
 #include "GlKnob.h"
 #include "GluedLayout.h"
 
@@ -53,6 +54,7 @@ private:
 
     void applySize (float scale);
     void setScaleIndex (int idx);
+    static int scaleWidth (int idx);               // largeur de la fenetre a chaque taille du menu
     void useSoftwareRenderer();
     void trackHostWindow();
     void askRepaint (juce::Rectangle<int> r);
@@ -73,8 +75,6 @@ private:
     juce::String buttonText (int i) const;
     void clickButton (int i);
     static float needleAngle (float db);
-    static int  readDefaultSizeIdx();
-    static void writeDefaultSizeIdx (int idx);
 
     struct Sprite { juce::Image src, cached; float w = 0, h = 0; };
     juce::Image panelSrc, staticImg;
@@ -87,9 +87,9 @@ private:
     std::atomic<float> paintScale { 0.0f };
 
     wiga::WindowMinSize hostLock;
+    nhsize::SizeKeeper sizeKeeper;
     void* lastPeer = nullptr;
-    double lastRendererCheck = 0, lastPaint = 0, pendingSince = 0, lastScaleCheck = 0, lastDefaultCheck = 0, lastPressTime = 0;
-    int appliedDefaultIdx = -1;
+    double lastRendererCheck = 0, lastPaint = 0, pendingSince = 0, lastScaleCheck = 0, lastPressTime = 0;
     std::unique_ptr<juce::FileChooser> chooser;
 
     juce::String status, drawnScreenText;
