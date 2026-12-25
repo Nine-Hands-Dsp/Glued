@@ -52,7 +52,9 @@ GluedEditor::GluedEditor (GluedProcessor& p) : AudioProcessorEditor (p), proc (p
     powerLed = proc.raw ("power") > 0.5f ? 1.0f : 0.0f;
     lastSerial = proc.presetSerial.load();
     setResizable (true, true);
-    setScaleIndex (nhsize::openIndex ("Glued", proc.uiSizeIdx.load(), 3));   // taille de l'instance, sinon taille par défaut choisie
+    // taille de la fenêtre : celle choisie pour elle (enregistrée avec le projet), sinon la taille par défaut
+    sizeKeeper.open (*this, nhsize::file ("Glued"), proc.ownSize, { { 60, scaleWidth (0) }, { 75, scaleWidth (1) }, { 100, scaleWidth (2) } },
+                     (int) std::round (kRefW * kMaxScale), [this] (int w) { applySize ((float) w / kRefW); }, NineHandsSize::SizeKeeper::byWidth);
     startTimerHz (30);
 }
 GluedEditor::~GluedEditor() { stopTimer(); PopupMenu::dismissAllActiveMenus(); hostLock.detach(); }
@@ -74,14 +76,6 @@ int GluedEditor::scaleWidth (int idx)
     static const float k[3] = { 0.6f, 0.75f, 1.0f };
     return (int) std::round (kRefW * k[jlimit (0, 2, idx)]);
 }
-
-void GluedEditor::setScaleIndex (int idx)
-{
-    static const float scales[3] = { 0.6f, 0.75f, 1.0f };
-    applySize (scales[jlimit (0, 2, idx)]);
-}
-
-
 
 void GluedEditor::resized()
 {
@@ -420,12 +414,7 @@ PopupMenu GluedEditor::buildContextMenu()
     midi.addItem (251, "Clear All MIDI Assignments");
     m.addSubMenu ("MIDI", midi);
     m.addSeparator();
-    static const char* sz[3] = { "60 %", "75 %", "100 %" };
-    const int defIdx = nhsize::defaultIndex ("Glued", 3), cur = proc.uiSizeIdx.load() < 0 ? defIdx : proc.uiSizeIdx.load();
-    for (int i = 0; i < 3; ++i) { size.addItem (130 + i, sz[i], true, cur == i); def.addItem (134 + i, sz[i], true, defIdx == i); }
-    size.addSeparator();
-    size.addSubMenu ("Default Size", def);
-    m.addSubMenu ("Plugin Size", size);
+    m.addSubMenu ("Plugin Size", sizeKeeper.menu());
     for (int i = 0; i < 4; ++i) gl.addItem (140 + i, "Glow " + String ((i + 1) * 25) + " %" + (i == 3 ? "  (Default)" : ""), true, proc.glowIdx.load() == i);
     m.addSubMenu ("Glow Intensity", gl);
     return m;
@@ -450,8 +439,7 @@ void GluedEditor::handleMainMenu (int r)
     else if (r >= 200 && r < 200 + kNumMidiIds) proc.learnParam = proc.paramIndexOf (kMidiIds[r - 200]);
     else if (r == 250) proc.learnParam = -1;
     else if (r == 251) { for (auto& x : proc.ccMap) x = -1; proc.learnParam = -1; }
-    else if (r >= 130 && r < 133) { proc.uiSizeIdx = r - 130; setScaleIndex (r - 130); }
-    else if (r >= 134 && r < 137) { nhsize::setDefaultIndex ("Glued", r - 134); proc.uiSizeIdx = -1; setScaleIndex (r - 134); }
+    else if (sizeKeeper.handle (r)) {}
     else if (r >= 140 && r < 144) { proc.glowIdx = r - 140; showStatus ("GLOW  " + String ((r - 139) * 25) + " %"); }
     repaint();
 }
@@ -480,21 +468,9 @@ void GluedEditor::useSoftwareRenderer()
 
 void GluedEditor::trackHostWindow()
 {
-    if (auto* peer = getPeer())
-    {
-        void* handle = peer->getNativeHandle();
-        const float H = kRefH;
-        if (handle != nullptr && ! hostLock.isAttachedTo (handle))
-        {
-            Component::SafePointer<Component> top (&peer->getComponent());
-            hostLock.attach (handle, [top] { return top != nullptr ? top->getWidth() : 0; });
-            hostLock.setMinimumSize ((int) std::round (kRefW * kDefaultScale), (int) std::round (H * kDefaultScale));
-            hostLock.setMaximumSize ((int) std::round (kRefW * kMaxScale), (int) std::round (H * kMaxScale));
-            hostLock.enforceNow();
-        }
-        if (getWidth() < (int) (kRefW * kDefaultScale) - 2) hostLock.enforceNow();
-    }
-    else hostLock.detach();
+    hostLock.setLimits ((int) std::round (kRefW * kDefaultScale), (int) std::round (kRefH * kDefaultScale),
+                        (int) std::round (kRefW * kMaxScale), (int) std::round (kRefH * kMaxScale));
+    hostLock.track (*this);
 }
 
 void GluedEditor::askRepaint (Rectangle<int> r)
@@ -511,7 +487,7 @@ void GluedEditor::timerCallback()
 {
     const double t = nowS();
     if ((void*) getPeer() != lastPeer || t - lastRendererCheck > 1.0) { useSoftwareRenderer(); trackHostWindow(); }
-    sizeKeeper.tick (*this, getWidth(), [this] { return scaleWidth (nhsize::openIndex ("Glued", proc.uiSizeIdx.load(), 3)); }, [this] (int) { setScaleIndex (nhsize::openIndex ("Glued", proc.uiSizeIdx.load(), 3)); });
+    sizeKeeper.tick();
     if (pendingSince > 0.0 && t - pendingSince > 1.5 && isShowing()) { lastPeer = nullptr; useSoftwareRenderer(); repaint(); pendingSince = 0.0; }   // chien de garde
 
     const double dt = lastVuTime > 0.0 ? jlimit (0.0, 0.1, t - lastVuTime) : 1.0 / 30.0;

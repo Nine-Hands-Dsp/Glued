@@ -42,7 +42,7 @@ struct RenderTool
         save (shot (*e), "ui_actif.png");
         for (int i = 0; i < 5; ++i) e->clickButton (6); ck ((int) p.raw ("os") == 3, "touche SAMPLE : cycle complet");
         p.glowIdx = 0; settle (*e, 2.0f); e->statusTime = -10; save (shot (*e), "ui_glow25.png"); p.glowIdx = 3;
-        e->setScaleIndex (2); settle (*e, 1.0f); e->statusTime = -10; save (shot (*e, 1.0f), "ui_100.png"); ck (e->getHeight() == 1200, "taille 100 %");
+        e->applySize (1.0f); settle (*e, 1.0f); e->statusTime = -10; save (shot (*e, 1.0f), "ui_100.png"); ck (e->getHeight() == 1200, "taille 100 %");
         // A/B
         p.loadFactoryPreset (2); e->handleMainMenu (112); p.loadFactoryPreset (5); e->handleMainMenu (111); ck (p.presetName == "Metal Wall Bus", "A/B : B = " + p.presetName);
         e->handleMainMenu (110); ck (p.presetName == "Drum Bus Tight" && ! p.presetDirty.load(), "A/B : retour a A");

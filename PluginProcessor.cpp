@@ -300,11 +300,12 @@ void GluedProcessor::getStateInformation (MemoryBlock& dest)
         o.setProperty ("name", otherSlot.name, nullptr); o.setProperty ("preset", otherSlot.preset, nullptr); o.setProperty ("dirty", otherSlot.dirty, nullptr);
         o.appendChild (otherSlot.tree.createCopy(), nullptr); state.appendChild (o, nullptr);
     }
-    if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
+    if (auto xml = state.createXml()) { ownSize.save (*xml); copyXmlToBinary (*xml, dest); }
 }
 void GluedProcessor::setStateInformation (const void* data, int size)
 {
     auto xml = getXmlFromBinary (data, size);
+    if (xml != nullptr) ownSize.load (*xml);
     if (xml == nullptr) return;
     auto t = ValueTree::fromXml (*xml);
     if (! t.hasType (apvts.state.getType())) return;

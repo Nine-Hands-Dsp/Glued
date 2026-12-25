@@ -53,7 +53,6 @@ private:
     juce::Rectangle<float> buttonArea (int i) const { return D (GlLayout::keys[i].cx - GlLayout::keyW * 0.5f, GlLayout::keyY - GlLayout::keyH * 0.5f, GlLayout::keyW, GlLayout::keyH); }
 
     void applySize (float scale);
-    void setScaleIndex (int idx);
     static int scaleWidth (int idx);               // largeur de la fenetre a chaque taille du menu
     void useSoftwareRenderer();
     void trackHostWindow();
@@ -86,8 +85,8 @@ private:
     float staticScale = 0.0f, physScale = 1.0f;
     std::atomic<float> paintScale { 0.0f };
 
-    wiga::WindowMinSize hostLock;
-    nhsize::SizeKeeper sizeKeeper;
+    NineHandsSize::HostLock hostLock;
+    NineHandsSize::SizeKeeper sizeKeeper;
     void* lastPeer = nullptr;
     double lastRendererCheck = 0, lastPaint = 0, pendingSince = 0, lastScaleCheck = 0, lastPressTime = 0;
     std::unique_ptr<juce::FileChooser> chooser;

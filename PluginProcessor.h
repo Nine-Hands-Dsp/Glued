@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
 #include "GluedDsp.h"
+#include "NineHandsSize.h"
 
 //==============================================================================
 //  GLUED (NINE HANDS | DSP) : compresseur de bus à VCA, rétroaction (moteur : GluedDsp.h)
@@ -45,7 +46,8 @@ public:
     std::atomic<int>   presetSerial { 0 };
 
     //------------------------------------------------------------------ interface (enregistrés avec le projet)
-    std::atomic<int> uiSizeIdx { -1 }, glowIdx { 3 }, currentPreset { 0 };
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
+    std::atomic<int> glowIdx { 3 }, currentPreset { 0 };
     std::atomic<bool> presetDirty { false };
     juce::String presetName { "Default" };
 
