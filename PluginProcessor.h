@@ -46,7 +46,7 @@ public:
     std::atomic<int>   presetSerial { 0 };
 
     //------------------------------------------------------------------ interface (enregistrés avec le projet)
-    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, le temps de la session
     std::atomic<int> glowIdx { 3 }, currentPreset { 0 };
     std::atomic<bool> presetDirty { false };
     juce::String presetName { "Default" };
